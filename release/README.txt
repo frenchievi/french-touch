@@ -18,7 +18,8 @@ Install
 1. Extract the whole zip anywhere.
 2. Double-click install.cmd and pick your runner from the list.
    (Or copy the "mods" folder of this zip into your runner's folder by hand:
-    VODKA and MiniXS: next to vodka.exe / MiniXS.exe; LarpCity: the Larp folder.)
+    VODKA: next to vodka.exe; LarpCity: the Larp folder;
+    MiniXS: %LOCALAPPDATA%\larp, where MiniXS keeps its mods.)
 3. Start the game as usual. If your launcher has a Mods page, check that
    french-touch is enabled.
 

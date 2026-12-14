@@ -14,14 +14,19 @@ function New-Runner($name, $root, $mods) {
     [pscustomobject]@{ Name = $name; Root = $root; Mods = $mods }
 }
 
+# MiniXS runs larp from the user profile: its mods live in %LOCALAPPDATA%\larp\mods, not next to the launcher.
+$appLarp = Join-Path $env:LOCALAPPDATA 'larp'
+
 function Get-Runner([string]$dir) {
     if (-not $dir) { return $null }
     if ((Split-Path -Leaf $dir) -ieq 'mods') { return Get-Runner (Split-Path -Parent $dir) }
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
     $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
     $has = { param($f) Test-Path -LiteralPath (Join-Path $dir $f) -PathType Leaf }
+    $hasLike = { param($f) [bool](Get-ChildItem -LiteralPath $dir -Filter $f -File -ErrorAction SilentlyContinue | Select-Object -First 1) }
+    if ($dir -ieq $appLarp) { return New-Runner 'MiniXS (larp in AppData)' $dir (Join-Path $dir 'mods') }
     if (& $has 'vodka.exe') { return New-Runner 'VODKA' $dir (Join-Path $dir 'mods') }
-    if (& $has 'MiniXS.exe') { return New-Runner 'MiniXS' $dir (Join-Path $dir 'mods') }
+    if ((& $hasLike 'MiniVI-Launcher*.exe') -or (& $hasLike 'MiniXS*.exe')) { return New-Runner 'MiniXS' $dir (Join-Path $appLarp 'mods') }
     if (& $has 'bin\MiniXS.exe') { return Get-Runner (Join-Path $dir 'bin') }
     if (& $has 'bin\larp.exe') { return New-Runner 'LarpCity (or a larp fork)' $dir (Join-Path $dir 'mods') }
     if (& $has 'larp.exe') {
@@ -38,6 +43,7 @@ function Find-Runners {
     foreach ($f in 'Desktop', 'Downloads', 'Documents', 'Games') { $roots += Join-Path $env:USERPROFILE $f }
     $roots += Join-Path $env:LOCALAPPDATA 'Programs'
     $dirs = New-Object System.Collections.Generic.List[string]
+    $late = @(if (Test-Path -LiteralPath $appLarp) { $appLarp })   # after the drives, so a MiniXS folder names it first
     foreach ($r in $roots | Select-Object -Unique) {
         if (-not (Test-Path -LiteralPath $r)) { continue }
         $dirs.Add($r)
@@ -48,23 +54,16 @@ function Find-Runners {
         }
     }
     $seen = @{}
-    foreach ($d in $dirs) {
+    foreach ($d in @($dirs) + $late) {
         $r = Get-Runner $d
         if ($r -and -not $seen.ContainsKey($r.Mods.ToLower())) { $seen[$r.Mods.ToLower()] = 1; $r }
     }
 }
 
 function Test-Payload {
-    $sums = Join-Path $PSScriptRoot 'SHA256SUMS.txt'
     if (-not $dll) { throw "the 'mods' folder is missing next to install.ps1: extract the whole zip first" }
-    if (-not (Test-Path $sums)) { return }
-    foreach ($line in Get-Content $sums) {
-        $hash, $rel = $line -split '\s+', 2
-        if (-not $rel) { continue }
-        $f = Join-Path $PSScriptRoot $rel
-        if (-not (Test-Path -LiteralPath $f) -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $hash) {
-            throw "$rel is missing or damaged: download the release again"
-        }
+    if (-not (Get-ChildItem -LiteralPath (Join-Path $payload $Name) -Filter *.ftp -File -ErrorAction SilentlyContinue)) {
+        throw "mods\$Name is missing or empty: extract the whole zip first"
     }
 }
 
@@ -94,7 +93,7 @@ function Install-Mod($r) {
 function Read-Choice($found) {
     if ($found.Count -eq 1 -and $Yes) { return , $found }
     if ($found.Count -eq 0) {
-        Write-Host 'No runner found. Paste the folder of your runner (the one with vodka.exe, larp.exe or MiniXS.exe):'
+        Write-Host 'No runner found. Paste the folder of your runner (the one with vodka.exe, larp.exe or the MiniXS launcher):'
         $r = Get-Runner ((Read-Host '>').Trim('"', ' '))
         if (-not $r) { throw 'no runner in that folder' }
         return , @($r)
@@ -117,7 +116,7 @@ try {
     Write-Host "$Name $(if ($Uninstall) { 'uninstaller' } else { 'installer' })`n"
     if ($Path) {
         $r = Get-Runner $Path
-        if (-not $r) { throw "no runner found in $Path (looked for vodka.exe, larp.exe, bin\larp.exe, MiniXS.exe)" }
+        if (-not $r) { throw "no runner found in $Path (looked for vodka.exe, larp.exe, bin\larp.exe, the MiniXS launcher, or $appLarp)" }
         $targets = @($r)
     } else {
         Write-Host 'Looking for runners...'

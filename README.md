@@ -27,10 +27,10 @@ Scenes that are not dubbed yet play in English as usual.
 |---|---|---|
 | [VODKA](https://github.com/skuza-oss/vodka) | `mods\` next to `vodka.exe` | Yes |
 | LarpCity | `mods\` in the `Larp` folder (next to `bin\`) | Yes |
+| [MiniXS](https://github.com/Androtim/MiniXS) | `%LOCALAPPDATA%\larp\mods` (MiniXS runs larp from there, not from its own folder) | Yes |
 | larp forks such as larp-amd | same layout as LarpCity | Not yet |
-| [MiniXS](https://github.com/Androtim/MiniXS) | `mods\` next to `MiniXS.exe` | Not yet |
 
-All of these use the same native loader, which comes from LarpCity, so the forks and MiniXS should work too. Reports for the untested ones are welcome.
+All of these use the same native loader, which comes from LarpCity, so the forks should work too. Reports are welcome.
 
 ## Install
 
@@ -38,7 +38,7 @@ All of these use the same native loader, which comes from LarpCity, so the forks
 2. Double-click `install.cmd`. It lists the runners it finds on your PC; pick one, several, or paste a folder.
 3. Start the game as usual. If your launcher has a Mods page, check that `french-touch` is enabled.
 
-Manual install: copy the `mods` folder of the zip into your runner folder (see the table above). You should end up with:
+Manual install: copy the `mods` folder of the zip into your runner folder, or for MiniXS into `%LOCALAPPDATA%\larp` (see the table above). You should end up with:
 
 ```
 mods\french-touch.dll
@@ -68,7 +68,7 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 
 > **Seul le début de l'histoire est doublé pour l'instant.** Pour l'entendre, commence une nouvelle partie : déplace le dossier `data\7952987A\saves` de ton runner (par exemple `vodka\data\7952987A\saves` ou `Larp\data\7952987A\saves`) dans un endroit sûr, lance le jeu et profite. Remets le dossier ensuite pour retrouver ta progression.
 
-Installation à la main : copie le dossier `mods` de l'archive dans le dossier de ton runner (voir le tableau plus haut). Pour désinstaller : `uninstall.cmd`, ou supprime `mods\french-touch.dll` et le dossier `mods\french-touch`.
+Installation à la main : copie le dossier `mods` de l'archive dans le dossier de ton runner, ou pour MiniXS dans `%LOCALAPPDATA%\larp` (voir le tableau plus haut). Pour désinstaller : `uninstall.cmd`, ou supprime `mods\french-touch.dll` et le dossier `mods\french-touch`.
 
 En cas de problème, joins le fichier `mods\french-touch.log` à ton signalement dans [Issues](../../issues). La ligne `ready (original and result verified, ...)` veut dire que le mod a reconnu tes fichiers ; `original CRC mismatch` veut dire que ta version du jeu n'est pas prise en charge (le mod reste alors inactif).
 
@@ -91,7 +91,7 @@ pip install -r requirements.txt
 powershell -ExecutionPolicy Bypass -File dll\build.ps1
 python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
 powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test
-powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.0
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.1
 ```
 
 `build_scene.py` needs your own copy of the game (read only) and the scene recording in `input\`. Every step is described in [docs/PIPELINE.md](docs/PIPELINE.md).

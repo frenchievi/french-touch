@@ -1,5 +1,5 @@
 # Builds <Name>.dll with MinGW-w64 (MSYS2), and optionally runs the offline test.
-#   powershell -ExecutionPolicy Bypass -File dll\build.ps1 [-Version 0.2.0] [-Test] [-Dist dir] [-Work dir] [-Scene ch01-cs01]
+#   powershell -ExecutionPolicy Bypass -File dll\build.ps1 [-Version 0.2.1] [-Test] [-Dist dir] [-Work dir] [-Scene ch01-cs01]
 # -Test needs <work>\<scene>\bank_original.awc and bank_dub.awc and <dist>\patches\<scene>-audio-*.ftp,
 # all produced by tools\build_scene.py.
 param([string]$Name = 'french-touch', [string]$Version = 'dev', [switch]$Test, [string]$Dist = '', [string]$Work = '',
