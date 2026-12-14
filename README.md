@@ -89,7 +89,7 @@ pip install -r requirements.txt
 powershell -ExecutionPolicy Bypass -File dll\build.ps1
 python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
 powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test
-powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.3.0
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.4.0
 ```
 
 `build_scene.py` needs your own copy of the game (read only) and the scene recording in `input\`. Every step is described in [docs/PIPELINE.md](docs/PIPELINE.md).

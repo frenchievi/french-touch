@@ -2,6 +2,27 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.4.0 - The parole interview and the fishing trip
+
+Three more scenes of chapter 1 are dubbed, with their subtitles. What each release contains: `docs/CONTENT.md`.
+
+### What's new
+
+- The parole interview is dubbed, before and after the robbery.
+- In the fishing mission, the end of the boat conversation and the scene with the gun are dubbed.
+- Cleaner sound: the echo of the English voice no longer lingers under the French one, in the first cutscene too.
+- For contributors and forks: `devtools/natspy` logs the calls the mission scripts make to the game, and `docs/CAPTURE.md` explains how a scripted conversation is found and dubbed like a cutscene.
+
+### Known issues
+
+- The robbery between the two parts of the interview, and the start of the boat conversation, stay in English: they are not recorded yet.
+- Tested in game on VODKA. On LarpCity and MiniXS, reports are welcome.
+- The larp forks (such as larp-amd) use the same mod loader and should work, but are not tested yet.
+
+### En bref
+
+L'entretien de mise à l'épreuve est doublé, avant et après le braquage, ainsi que la fin de la conversation en bateau et la scène du pistolet de la mission de pêche, avec leurs sous-titres. L'écho de la voix anglaise ne traîne plus sous la voix française, y compris dans la première cinématique. Le braquage et le début de la conversation en bateau restent en anglais pour l'instant.
+
 ## 0.3.0 - The whole first cutscene in French
 
 The first cutscene is now dubbed to its end, with its subtitles. What each release contains: `docs/CONTENT.md`.
