@@ -31,6 +31,26 @@ python -I tools\analyse_capture.py <log> <copy of audio.rpf> out\index [from_ms]
 
 A cutscene bank shows as one header read followed by 524288-byte block reads during the scene. In another archive, look for `ADAT` at the first read offset.
 
+## Which native starts a line (natspy)
+
+`devtools/natspy/natspy.c` is a DLL that hooks the script VM's native call site (`image+0x3de7503`, found by the Deezer Radio mod) and logs the natives the mission scripts call. It runs next to the mod DLL.
+
+```powershell
+gcc -O2 -Wall -shared -o dist\natspy.dll devtools\natspy\natspy.c -static-libgcc -lpsapi "-Wl,--kill-at"
+```
+
+1. Copy `natspy.dll` into the runner's `mods` folder, next to the mod DLL, with `textlog.on` in the mod's folder.
+2. Play the scene. Press **F8** just before the lines and again after them: every native call in between goes to `natspy-*.bin` (64 bytes a call, several MB a second). Strings passed to natives are logged all the time in `natspy-*.csv`.
+3. Match the capture with the subtitle keys of the mod log:
+
+```powershell
+python -I tools\natspy_match.py mods\natspy-<time>.csv mods\french-touch.log --streams out\index\streams.csv out\index_story000\streams.csv
+```
+
+It lists the natives that get a subtitle key or its label, and for those calls the other arguments that are sound ids of the index. `devtools/natspy/test_natspy.c` checks the DLL offline.
+
+What it showed on the boat conversation of chapter 1: no native gets a subtitle key or a sound id, so the game links a line to its text and sound inside its own code. Natives `+29cc670` and `+44c1ed0` are called about 40 ms after each line starts, with a 64-bit speaker id (one per character), not a line id. Scripted lines are named by strings such as `STORY000.SPEECH.SCRIPTED.<group>\<NAME>`. Scripted conversations like this one play from streamed banks, like cutscenes, so they are found with iospy and dubbed the same way.
+
 Other research tools:
 
 | Tool | Use |

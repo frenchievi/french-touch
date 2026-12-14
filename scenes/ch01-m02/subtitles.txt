@@ -1,0 +1,11 @@
+# One subtitle per line, in order: <code> = <text>. ~n~ is a line break, ~n~~m~ a change of speaker.
+78551457 = ~sl:1.4~Sors-moi le flingue, s'il te plaît.
+42f7accd = Oh, putain, putain de putain de putain... Fais chier.
+30ca0872 = OK, alors...
+a0dde8e4 = C'est quoi le plan ? Enfin, je veux dire, on fait quoi ?
+92d74cd7 = Je vais chercher Donnie, et toi, tu quittes pas le bateau.
+3d14a153 = Moi, je quitte pas le bateau.
+2f89063c = Tu peux compter sur moi, putain.
+69b07a8a = Cal.~n~~m~Pardon, je me suis emporté.
+5c1bdf61 = Alors, tu me dis quand tu l'as récupéré, d'accord ?
+a24345ef = Et magne-toi le cul, mec.

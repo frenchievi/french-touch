@@ -28,6 +28,13 @@ jobs:
         run: |
           gcc -O2 -Wall -Werror -Wno-cast-function-type -o dist/test_text.exe dll/tests/test_text.c
           ./dist/test_text.exe
+      - name: Test natspy
+        run: |
+          mkdir -p dist/natspy
+          gcc -O2 -Wall -Werror -Wno-cast-function-type -shared -o dist/natspy/natspy.dll devtools/natspy/natspy.c \
+              -static-libgcc -lpsapi -Wl,--kill-at
+          gcc -O2 -Wall -Werror -o dist/natspy/test_natspy.exe devtools/natspy/test_natspy.c
+          ./dist/natspy/test_natspy.exe dist/natspy/natspy.dll
       - name: Check installer syntax
         shell: pwsh
         run: |

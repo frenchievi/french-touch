@@ -7,6 +7,9 @@
 | Jason | La Stache dans le micro ([TikTok](https://www.tiktok.com/@lastachedanslmicro)) |
 | Lucia | Trixy ([TikTok](https://www.tiktok.com/@xo_trixy)) |
 | Agent de Police #1 | Grégory Lerigab ([TikTok](https://www.tiktok.com/@gregorylerigab)) |
+| Stefanie Gates | Nahla |
+| Cal | Yann Abiven ([TikTok](https://www.tiktok.com/@yann.abiven)) |
+| Donnie | Akim Belkheir ([TikTok](https://www.tiktok.com/@shunrik)) |
 
 ## Contributors
 | Role | Contributor |
@@ -23,5 +26,5 @@
 - [MSYS2](https://www.msys2.org/) and MinGW-w64: build toolchain.
 - Community documentation of the AWC format, which helped identify the Opus codec.
 - The VODKA, LarpCity and MiniXS runners, which run the game on PC and load native mods.
-- [GTA VI Deezer Radio](https://github.com/Johan0o0/GTA-VI-Deezer-Radio), whose text hook showed where the game looks up its text; the subtitle override uses the same function.
+- [GTA VI Deezer Radio](https://github.com/Johan0o0/GTA-VI-Deezer-Radio), whose text hook showed where the game looks up its text (the subtitle override uses the same function), and whose native-call hook shows where the scripts call the game (natspy uses the same site).
 - [VISE](https://github.com/letilav0/VISE), whose text label notes helped understand the game's text objects.

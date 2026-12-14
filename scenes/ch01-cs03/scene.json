@@ -1,0 +1,22 @@
+{
+ "id": "ch01-cs03",
+ "description": "Interview with the parole officer, second part (story000), dubbed from game time 66 s to the end; the arrest before it is not dubbed",
+ "game_version": "Xbox Series v1.0.2.1",
+ "rpf": "pack/story000/story000.rpf",
+ "bank_offset": "0x16e5d7000",
+ "bank_size": 4393376,
+ "bank_crc32": "c39ef622",
+ "tracks": {
+  "voice": 0,
+  "echo": [1, 2],
+  "music": [],
+  "sfx": [],
+  "audio_description": 3
+ },
+ "dubs": [
+  {"file": "input/ch01-cs03/prison_interview2.mp3", "segments": "segments_prison_interview2.json"}
+ ],
+ "echo": "replace",
+ "preview": [55, 130],
+ "subtitles": {"edits": "subtitles.txt"}
+}

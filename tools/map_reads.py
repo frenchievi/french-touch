@@ -1,6 +1,7 @@
-"""Maps an iospy read log of audio.rpf to the banks and streams of an index made by index_audio.py.
+"""Maps an iospy read log of an archive (audio.rpf, story000.rpf...) to the banks and streams of an index made by
+index_audio.py. The archive is the one whose file name matches the copy given.
 
-Usage: python -I map_reads.py <iospy log> <copy of audio.rpf> <index dir> <output dir> [--extract]
+Usage: python -I map_reads.py <iospy log> <copy of the archive> <index dir> <output dir> [--extract]
 Writes hits.csv (one sound per row, in order of first read); --extract also writes numbered .wav files.
 The time column reads "mm:ss.mmm segN", N being the number of F8 marks already passed.
 """
@@ -9,8 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from awc import parse
 
 
-def load_iospy(path):
-    """Returns (audio.rpf reads as (t_ms, offset, length), F8 marks, per-archive summary)."""
+def load_iospy(path, archive='audio.rpf'):
+    """Returns (reads of `archive` as (t_ms, offset, length), F8 marks, per-archive summary)."""
     files, reads, marks, per_file = {}, [], [], {}
     for line in open(path, encoding='utf-8', errors='replace'):
         line = line.strip()
@@ -27,7 +28,7 @@ def load_iospy(path):
             pf[0] += 1
             pf[1] += int(ln)
             pf[3] = float(t)
-            if name == 'audio.rpf':
+            if name == archive:
                 reads.append((float(t), int(off), int(ln)))
     return reads, marks, per_file
 
@@ -44,7 +45,8 @@ def bank_kind(tagset):
 
 def main(log, rpf, idx, out, do_extract):
     os.makedirs(out, exist_ok=True)
-    reads, marks, per_file = load_iospy(log)
+    archive = os.path.basename(rpf).lower()
+    reads, marks, per_file = load_iospy(log, archive)
     print('Reads per archive (count, MiB, first -> last):')
     for name, (n, b, t0, t1) in sorted(per_file.items(), key=lambda x: -x[1][1]):
         print(f'  {name:32} {n:8} {b / 2**20:10.1f} MiB  {fmt_t(t0)} -> {fmt_t(t1)}')
@@ -89,7 +91,7 @@ def main(log, rpf, idx, out, do_extract):
                             hits.append((t, bo, kind, f'{sid:08x}', secs, len(parsed[bo]['streams']), bs))
             k -= 1
         unmapped += not mapped
-    print(f'{len(reads)} reads of audio.rpf')
+    print(f'{len(reads)} reads of {archive}')
     with open(os.path.join(out, 'hits.csv'), 'w', newline='') as h:
         w = csv.writer(h)
         w.writerow(['n', 'time', 'awc_off', 'kind', 'stream_id', 'seconds', 'bank_streams'])

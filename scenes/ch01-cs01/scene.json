@@ -32,6 +32,7 @@
    "segments": "segments_intro2.json"
   }
  ],
+ "echo": "replace",
  "preview": [
   0,
   235

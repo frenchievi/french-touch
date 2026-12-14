@@ -1,0 +1,25 @@
+{
+ "id": "ch01-m02",
+ "description": "Jason takes the gun before going after Donnie, chapter 1 mission \"Partie de pêche\" (story000), dubbed whole",
+ "game_version": "Xbox Series v1.0.2.1",
+ "rpf": "pack/story000/story000.rpf",
+ "bank_offset": "0x16b056000",
+ "bank_size": 940320,
+ "bank_crc32": "ab9ef872",
+ "tracks": {
+  "voice": 0,
+  "echo": [1, 2],
+  "music": [],
+  "sfx": [],
+  "audio_description": 3
+ },
+ "dubs": [
+  {"file": "input/ch01-m02/boat2.mp3", "segments": "segments_boat2.json"}
+ ],
+ "echo": "replace",
+ "match_tone": true,
+ "preview": [0, 28],
+ "subtitles": {
+  "edits": "subtitles.txt"
+ }
+}

@@ -5,7 +5,11 @@ Model: a time-varying convolutive transfer function (CTF) from t0 to the track,
 then new_track = track + ISTFT(sum_l H(f, l) D(f, m - l)), with D = STFT(new_t0 - t0).
 Where the original track is digitally silent the game muted the echo, so none is added there.
 
-Usage: python -I echo_transfer.py <t0.wav> <new t0.wav> <echo track.wav> <output.wav>
+With replace=True (scene option "echo": "replace"), the dubbed span holds only the prediction from the new t0,
+    new_track = ISTFT(sum_l H(f, l) NEW(f, m - l))
+so nothing of the original track (the echo of the English voice) is left there; outside it, the track is unchanged.
+
+Usage: python -I echo_transfer.py <t0.wav> <new t0.wav> <echo track.wav> <output.wav> [--replace]
 Tuning (env): CTF_L lags (48), CTF_BLOCK frames per window (188 ~ 4 s), CTF_LAM regularisation (1e-2).
 """
 import os, sys, wave
@@ -60,7 +64,7 @@ def lagged(X, m0, m1):
     return out
 
 
-def main(t0p, newp, trackp, outp):
+def main(t0p, newp, trackp, outp, replace=False):
     t0, new, y = load(t0p), load(newp), load(trackp)
     n = len(y)
     d = new[:n] - t0[:n]
@@ -72,7 +76,7 @@ def main(t0p, newp, trackp, outp):
         print('no difference: track unchanged')
         return
     m_lo, m_hi = max(0, act[0] - BLOCK), min(M, act[-1] + L + BLOCK)
-    add, wsum = np.zeros_like(Y), np.zeros(M)
+    add, pred, wsum = np.zeros_like(Y), np.zeros_like(Y), np.zeros(M)
     pxx = (np.abs(X[:, m_lo:m_hi]) ** 2).mean(1)
     rel = float(os.environ.get('CTF_LAM', 1e-2))
     pred_e = res_e = tot_e = 0.0
@@ -92,12 +96,25 @@ def main(t0p, newp, trackp, outp):
             A = A + lam[:, None, None] * np.eye(L)[None]
             H[f0:f1] = np.linalg.solve(A, rhs[..., None])[..., 0]
             P = np.einsum('fml,fl->fm', Xl, H[f0:f1])
+            pred[f0:f1, b0:b1] += P * w
             yy = Y[f0:f1, b0:b1]
             pred_e += float((np.abs(P) ** 2 * w).sum())
             res_e += float((np.abs(yy - P) ** 2 * w).sum())
             tot_e += float((np.abs(yy) ** 2 * w).sum())
             add[f0:f1, b0:b1] += np.einsum('fml,fl->fm', lagged(D[f0:f1], b0, b1), H[f0:f1]) * w
         wsum[b0:b1] += w
+    if replace:
+        span = np.zeros(M)
+        span[act[0]:min(M, act[-1] + L)] = 1
+        span = np.convolve(span, np.hanning(15) / np.hanning(15).sum(), 'same')
+        new_y = (pred + add) / np.maximum(wsum, 1e-9)
+        out = istft(Y * (1 - span) + new_y * span, n)
+        out, nfix = limit_peaks(out, max(np.abs(y).max(), 10 ** (-1 / 20)), where=np.repeat(span[:-1], HOP)[:n] > 0)
+        save(outp, out)
+        print(f'{trackp}: replaced by the echo of the new t0 over {(act[-1] - act[0]) * HOP / SR:.1f} s; '
+              f'explained by t0 {pred_e / max(tot_e, 1e-30) * 100:.1f}%; output peak {20 * np.log10(np.abs(out).max()):.1f} dBFS; '
+              f'limited peaks {nfix}')
+        return
     echo = istft(add / np.maximum(wsum, 1e-9), n)
     f = 480
     nf = n // f + 1
@@ -112,4 +129,4 @@ def main(t0p, newp, trackp, outp):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:5], replace='--replace' in sys.argv)

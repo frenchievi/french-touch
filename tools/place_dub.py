@@ -6,6 +6,9 @@ new_t0 = t0 + mask * (placed_dub * gain - en_voice)
   gain      matches the level of each recording to the English voice (active parts), plus extra_gain_db, then per line
             (line_level, on by default) so every line sits at the level of the English voice around it;
             line_gains [[start s, end s, dB], ...] are applied last, for lines too soft to be heard over the music
+  match_tone  (off by default; true or a limit in dB, 9 for true) gives the dub the long-term spectrum of the English
+            voice, in third-octave bands, before the line levels; the echo tracks are then computed from a voice with
+            the same tone as the original, so a bright recording does not give a bright, ringing echo
 
 The config lists the recordings in "dubs": [{"voice": separated voice, "segments": segments file}, ...]
 (or a single "dub_voice" + "segments").
@@ -161,6 +164,34 @@ def level_lines(voice, en, max_up_db=8.0, max_down_db=4.0, thr_db=-40, gap_s=0.3
     return voice * curve, out
 
 
+def match_tone(voice, en, zone, max_db=9.0):
+    """Filters voice (zero phase) so that its spectrum over zone matches en's; returns the filtered voice and the
+    gains per band."""
+    nfft = 4096
+    def spectrum(x):
+        x = x[zone]
+        n = len(x) // nfft
+        fr = x[:n * nfft].reshape(n, nfft) * np.hanning(nfft)
+        return (np.abs(np.fft.rfft(fr, axis=1)) ** 2).mean(0)
+    pe, pv = spectrum(en), spectrum(voice)
+    f = np.fft.rfftfreq(nfft, 1 / SR)
+    centres = 100 * 2 ** (np.arange(0, 22) / 3)                 # 100 Hz .. 12.7 kHz
+    gdb = []
+    for fc in centres:
+        sel = (f >= fc / 2 ** (1 / 6)) & (f < fc * 2 ** (1 / 6))
+        gdb.append(10 * np.log10((pe[sel].sum() + 1e-20) / (pv[sel].sum() + 1e-20)))
+    gdb = np.convolve(np.pad(np.array(gdb), 2, mode='edge'), np.ones(5) / 5, 'valid')   # about an octave: tone, not voice
+    gdb = np.clip(gdb, -max_db, max_db)
+    gdb -= np.average(gdb, weights=[pv[(f >= c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))].sum() for c in centres])
+    curve = np.interp(np.log2(np.maximum(f, 1)), np.log2(centres), gdb)
+    h = np.fft.irfft(10 ** (curve / 20), nfft)
+    h = np.roll(h, nfft // 2) * np.hanning(nfft)
+    m = 1 << (len(voice) + nfft).bit_length()
+    y = np.fft.irfft(np.fft.rfft(voice, m) * np.fft.rfft(h, m), m)[nfft // 2:nfft // 2 + len(voice)]
+    y *= active_rms(voice[zone]) / max(active_rms(y[zone]), 1e-9)
+    return y, dict(zip(centres.round().astype(int).tolist(), gdb.round(1).tolist()))
+
+
 def main(cfg):
     c = json.load(open(cfg))
     t0, en = load(c['t0']), load(c['en_voice'])
@@ -196,6 +227,10 @@ def main(cfg):
         voice += placed * g
         mask = np.maximum(mask, m)
     zone = mask > 0.5
+    if c.get('match_tone'):
+        mt = c['match_tone']
+        voice, bands = match_tone(voice, en, zone, 9.0 if mt is True else float(mt))
+        print('tone matched to the English voice (dB per band): ' + ' '.join(f'{k}:{v:+.1f}' for k, v in bands.items()))
     if c.get('line_level', True):
         voice, lines = level_lines(voice, en, c.get('line_level_max_db', 8.0))
         print(f'line levels matched to the English voice: {len(lines)} lines, '
@@ -223,12 +258,12 @@ def main(cfg):
           f't0_dub peak {20 * np.log10(np.abs(new_t0).max()):.1f} dBFS')
     save(f'{out}/t0_dub.wav', new_t0)
     save(f'{out}/dub_aligned.wav', voice)
-    # rough stereo previews of the game mix, without audio description
-    st = {k: load(p)[:n] for k, p in c['others'].items()}
+    # rough mono previews of the game mix, without audio description
+    rest = sum(load(p)[:n] for p in c['others'].values())
     a, b = int(c['preview'][0] * SR), int(c['preview'][1] * SR)
 
     def mix(v):
-        m = np.stack([v + st['t3'] + st['t1'] + st['t2'], v + st['t4'] + st['t5'] + st['t6']], 1)[a:b]
+        m = np.stack([v + rest] * 2, 1)[a:b]
         return m / max(1.0, np.abs(m).max() / 0.98)
     save(f'{out}/preview_original.wav', mix(t0))
     save(f'{out}/preview_dub.wav', mix(new_t0))

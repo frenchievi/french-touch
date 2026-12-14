@@ -125,10 +125,11 @@ def main():
     step('5. dub placement')
     dub = os.path.join(W, 'dub')
     os.makedirs(dub, exist_ok=True)
-    others = {f't{k}': T(k) for k in range(8) if k not in (tr['voice'], tr['audio_description'])}
+    n_tracks = len(glob.glob(os.path.join(stems, 't*_*.wav')))
+    others = {f't{k}': T(k) for k in range(n_tracks) if k not in (tr['voice'], tr['audio_description'])}
     cfg = dict(t0=T(tr['voice']), en_voice=os.path.join(sep_voice, 'vocals.wav'), dubs=placed,
                out_dir=dub, others=others, preview=sc.get('preview', [0, 60]))
-    for key in ('extra_gain_db', 'game_end_cap', 'leak_refs', 'line_gains'):
+    for key in ('extra_gain_db', 'game_end_cap', 'leak_refs', 'line_gains', 'match_tone'):
         if key in sc:
             cfg[key] = sc[key]
     cfg_path = os.path.join(W, 'place.json')
@@ -145,7 +146,7 @@ def main():
     for k in tr['echo']:
         out = os.path.join(dub, f't{k}_dub.wav')
         if not os.path.exists(out):
-            echo_transfer.main(T(tr['voice']), voice_dub, T(k), out)
+            echo_transfer.main(T(tr['voice']), voice_dub, T(k), out, replace=sc.get('echo') == 'replace')
         repl[k] = out
 
     step('7. bank and patch')

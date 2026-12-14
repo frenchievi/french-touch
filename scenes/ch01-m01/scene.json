@@ -1,0 +1,23 @@
+{
+ "id": "ch01-m01",
+ "description": "Boat ride to the drop, chapter 1 mission \"Partie de pêche\" (story000), dubbed from 80 s to the end (Cal's VPN talk to the arrival); the start of the ride is not dubbed",
+ "game_version": "Xbox Series v1.0.2.1",
+ "rpf": "pack/story000/story000.rpf",
+ "bank_offset": "0x169c99000",
+ "bank_size": 5282272,
+ "bank_crc32": "eea60a92",
+ "tracks": {
+  "voice": 0,
+  "echo": [3, 4],
+  "music": [],
+  "sfx": [1, 2],
+  "audio_description": 5
+ },
+ "dubs": [
+  {"file": "input/ch01-m01/boat1.mp3", "segments": "segments_boat1.json"}
+ ],
+ "preview": [70, 146],
+ "subtitles": {
+  "edits": "subtitles.txt"
+ }
+}
