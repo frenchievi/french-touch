@@ -1,4 +1,4 @@
-# Mod installer: copies mods\<name>.dll and mods\<name>\*.ftp into the mods folder of a game runner.
+# Mod installer: copies mods\<name>.dll and mods\<name>\*.ftp, *.ftt into the mods folder of a game runner.
 # The name comes from the DLL shipped next to this script.
 #   install.cmd                    find runners on this PC and pick one
 #   install.cmd -Path "<folder>"   use this runner folder
@@ -74,7 +74,8 @@ function Remove-Mod($r) {
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
     }
     if (Test-Path -LiteralPath $sub) {
-        Get-ChildItem -LiteralPath $sub -Filter *.ftp -File | Where-Object { $_.Name -notlike '*.LOCAL.ftp' } | Remove-Item -Force
+        Get-ChildItem -LiteralPath $sub -File | Where-Object { $_.Extension -in '.ftp', '.ftt' -and $_.BaseName -notlike '*.LOCAL' } |
+            Remove-Item -Force
         if (-not (Get-ChildItem -LiteralPath $sub -Force)) { Remove-Item -LiteralPath $sub -Force }
     }
 }
@@ -85,7 +86,8 @@ function Install-Mod($r) {
     try { Remove-Mod $r } catch { throw "cannot replace the old files in $($r.Mods): close the game and try again" }
     New-Item -ItemType Directory -Force $sub | Out-Null
     Copy-Item $dll.FullName $r.Mods -Force
-    Copy-Item (Join-Path $payload "$Name\*.ftp") $sub -Force
+    Get-ChildItem -LiteralPath (Join-Path $payload $Name) -File | Where-Object { $_.Extension -in '.ftp', '.ftt' } |
+        Copy-Item -Destination $sub -Force
     $spy = Get-ChildItem -LiteralPath $r.Mods -Filter '*iospy*.dll' -File -ErrorAction SilentlyContinue
     if ($spy) { Write-Host "  warning: $($spy.Name -join ', ') hooks the same function; rename it to .off" -ForegroundColor Yellow }
 }

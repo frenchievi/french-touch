@@ -14,8 +14,8 @@ The DLL takes its name from its own file: `my-dub.dll` reads its patches from `m
 
 ## Content
 
-- Put the recordings in `input/<id>/` and point `dub` in each `scenes/<id>/scene.json` at them.
-- Delete the shipped `segments` file of a scene (or the `"segments"` key) so the alignment runs on your recording.
+- Put the recordings in `input/<id>/` and point the `dubs` entries of each `scenes/<id>/scene.json` at them (one entry per recording).
+- Remove the `"segments"` key of each entry so the alignment runs on your recordings.
 - Subtitle tables depend on the game language: capture them again with the game set to your language ([SUBTITLES.md](SUBTITLES.md)).
 
 Bank offsets, CRCs and track roles describe the game, not the language, so they stay valid. Keep the scene ids and the patch names: they come from the game's structure.

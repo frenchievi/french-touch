@@ -16,7 +16,7 @@ From a scene recording to a `.ftp` patch.
 python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
 ```
 
-Working files go to `work/<id>/` and the patches to `dist/patches/`, as `<id>-audio-<archive>-<offset>.ftp` and `<id>-subs-<archive>-<offset>.ftp`; both folders are ignored by git. A step whose output already exists is skipped: delete it from `work/` to run it again.
+Working files go to `work/<id>/` and the patches to `dist/patches/`, as `<id>-audio-<archive>-<offset>.ftp` and `<id>-text.ftt`; both folders are ignored by git. A step whose output already exists is skipped: delete it from `work/` to run it again.
 
 ## Steps
 
@@ -25,19 +25,19 @@ Working files go to `work/<id>/` and the patches to `dist/patches/`, as `<id>-au
 | 1 | Read the bank from the archive, check CRC32 | `build_scene.py` | `bank_original.awc` |
 | 2 | Sample-exact decode of every track | `streamed_exact.py` | `stems/t<k>_<id>.wav` |
 | 3 | Voice separation of the game voice track and of the recording | Demucs `htdemucs` | `separation/` |
-| 4 | Align the recording to the game timeline, cuts included | `align_dub.py`, `refine_cuts.py` | `segments.json` |
+| 4 | Align the recording to the game timeline, cuts included | `align_dub.py`, `refine_cuts.py` | `segments_<recording>.json` |
 | 5 | Place the dub on the voice track instead of the English voice | `place_dub.py` | `dub/t0_dub.wav`, previews |
 | 6 | Replace the English reverb with the dub's | `echo_transfer.py` | `dub/t1_dub.wav`, `dub/t5_dub.wav` |
 | 7 | Re-encode with the original page layout, rebuild the bank at the same size, write the patch ([why](FORMATS.md#multi-track-streamed-bank-chunk-0x48)) | `rebuild_streamed.py` | `bank_dub.awc`, `dist/patches/<id>-audio-*.ftp` |
 | 8 | Decode like the game and compare with the target | `verify_bank.py` | report |
-| 9 | Subtitles, if the scene has a `subtitles` entry ([SUBTITLES.md](SUBTITLES.md)) | `text_patch.py` | `dist/patches/<id>-subs-*.ftp` |
+| 9 | Subtitles, if the scene has a `subtitles` entry ([SUBTITLES.md](SUBTITLES.md)) | `build_scene.py` | `dist/patches/<id>-text.ftt` |
 
 ### Notes
 
-- **Alignment (4).** The recording's accompaniment (no voice) is matched against the game's music and SFX in 3 s windows; a cut in the recording shows as a jump in offset. Each segment is then aligned to the sample and each cut is located exactly. A scene that ships its segments (`"segments"` in `scene.json`) skips this step.
+- **Alignment (4).** The recording's accompaniment (no voice) is matched against the game's music and SFX in 3 s windows; a cut in the recording shows as a jump in offset. Each segment is then aligned to the sample and each cut is located exactly. Each recording is aligned on its own, so a long cutscene can come in several recordings: `"dubs"` in `scene.json` lists them, each with its `file` and, once aligned, the `segments` file shipped with the scene (which skips this step). Recordings must not overlap in game time; each one gets its own level match to the English voice.
 - **Placement (5).** New voice track = game voice track - English voice (Demucs) + aligned dub, so the close SFX of that track stay. The dub level is matched to the English one, and a local limiter handles peaks inside the dubbed span only. Each dubbed line is then matched to the level of the English voice around it (`line_level`), and the scene's `line_gains` raise lines spoken too softly to be heard over the game's music. Where an English line runs past the end of the recording (a line cut off by a video edit), its English voice is removed as well, up to 1.5 s (`english_edge_max_s`).
 - **Echo (6).** A convolutive transfer function from the voice track to each reverb track is estimated over 4 s windows and applied to the difference (new voice - old voice). No echo is added where the game mutes the track.
-- **Bank (7).** Same block count, same overlaps, same file size. Blocks where a track did not change keep their original packets. A re-encoded track-block keeps the original number of packets in each page, so its header and seek table do not change; where the dub is denser than the English (speech over an English silence), packets are made smaller to fit their page. A block drops below 64 kb/s only if it would not fit otherwise.
+- **Bank (7).** Same block count, same overlaps, same file size. Blocks where a track did not change keep their original packets. A re-encoded track-block keeps the original number of packets in each page, so its header and seek table do not change; where the dub is denser than the English (speech over an English silence), packets are coded for the smaller budget of their page, with Opus's speech modes when it is very small. A block without overlap is encoded as the continuation of the previous one, as the game decodes it. A block drops below 64 kb/s only if it would not fit otherwise.
 - **Music leak.** A dub extracted from a mixed video still carries some game music. `cancel_leak.py` (`leak_refs` in the scene file) can attenuate it, with a small gain. Clean actor recordings are by far the best source.
 
 ## Offline DLL test

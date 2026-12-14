@@ -1,28 +1,17 @@
 """Sample-exact decoding of a multi-track streamed AWC bank.
 
-Each block is decoded with a fresh decoder, its first `skip` samples (overlap with the previous
-block) are dropped, then everything is joined and cut to the declared length.
+As the game does: a block with an overlap (`skip` > 0) is decoded with a fresh decoder and its first `skip`
+samples (overlap with the previous block) are dropped; a block without one goes on with the decoder of the
+previous block. Everything is then joined and cut to the declared length.
 
 Usage: python -I streamed_exact.py <bank.awc> <output dir> [--check]
 """
-import os, struct, subprocess, sys, tempfile, wave
+import os, struct, sys, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from awc import parse
-from awc_extract import opus_packets, write_ogg_opus
-
-
-def decode_packets(packets, channels=1):
-    """Decodes 48 kHz Opus packets with a fresh decoder and no pre-skip; returns int16."""
-    fd, path = tempfile.mkstemp(suffix='.opus')
-    os.close(fd)
-    try:
-        write_ogg_opus(path, packets, channels, 48000, len(packets) * 960, preskip=0)
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 's16le', '-ac', str(channels), '-'],
-                             check=True, capture_output=True).stdout
-    finally:
-        os.remove(path)
-    return np.frombuffer(raw, dtype=np.int16)
+from awc_extract import opus_packets
+import opus_ct as O
 
 
 def read_layout(d, o=0):
@@ -50,7 +39,9 @@ def decode_track(d, lay, k, check=False):
     parts, report, prev_full = [], [], None
     for b, per in enumerate(lay['blocks']):
         blk = per[k]
-        pcm = decode_packets(opus_packets(d, blk['data'], blk['pages'] * 2048))
+        if b == 0 or blk['skip']:
+            dec = O.Decoder()
+        pcm = dec.decode(opus_packets(d, blk['data'], blk['pages'] * 2048))
         if check and prev_full is not None and blk['skip'] >= 4800:
             ov = pcm[2400:min(blk['skip'], 2400 + 9600)].astype(np.float64)
             tail = prev_full[-(blk['skip'] + 4000):].astype(np.float64)

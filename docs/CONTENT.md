@@ -1,0 +1,11 @@
+# What each release contains
+
+The dub is added scene by scene, in story order. Scenes that are not dubbed yet play in English, with the game's own subtitles.
+
+| Release | Dubbed | Subtitles |
+|---|---|---|
+| 0.3.0 | First in-engine cutscene, 0:00 to 3:49 (all of its dialogue but one short line) | French, adapted to the dub |
+| 0.2.1 | Same as 0.2.0 | Same as 0.2.0 |
+| 0.2.0 | First in-engine cutscene, 0:00 to 1:48 | French, adapted to the dub, for the dubbed part |
+
+Each scene is one folder in [`scenes/`](../scenes/), named `ch<chapter>-cs<cutscene>` or `ch<chapter>-m<mission>`. What changed in each release is in [`release/CHANGELOG.md`](../release/CHANGELOG.md).

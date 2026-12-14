@@ -1,5 +1,5 @@
-"""Checks a rebuilt bank: decodes each track the way the game does (fresh decoder per block, overlap
-dropped) and compares it with the intended track. Prints overall SNR, worst block and block-join error.
+"""Checks a rebuilt bank: decodes each track the way the game does (a block with an overlap starts a fresh
+decoder and drops the overlap; a block without one goes on with the same decoder, as a game capture shows) and compares it with the intended track. Prints overall SNR, worst block and block-join error.
 
 Usage: python -I verify_bank.py <bank.awc> <k=intended track.wav> [...] [--dump dir]
 """
@@ -13,10 +13,12 @@ import opus_ct as O
 
 
 def decode_game(d, lay, k):
-    parts, bounds, pos = [], [], 0
+    parts, bounds, pos, dec = [], [], 0, None
     for per in lay['blocks']:
         b = per[k]
-        pcm = O.decode(opus_packets(d, b['data'], b['pages'] * 2048))[b['skip']:]
+        if dec is None or b['skip']:
+            dec = O.Decoder()
+        pcm = dec.decode(opus_packets(d, b['data'], b['pages'] * 2048))[b['skip']:]
         bounds.append(pos)
         pos += len(pcm)
         parts.append(pcm)

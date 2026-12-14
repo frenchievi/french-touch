@@ -8,15 +8,9 @@ French Touch is a fan-made French dub for GTA VI on PC runners. Voice actors rec
 
 ## Status
 
-| Scene | Status |
-|---|---|
-| First in-engine cutscene (`story000`), 0:00 to 1:48 | Dubbed, tested in game |
-| Rest of the first cutscene | Waiting for recordings |
-| French subtitles matching the dub, first cutscene | Done, tested in game, see [docs/SUBTITLES.md](docs/SUBTITLES.md) |
+The dub is added scene by scene, in story order; scenes that are not dubbed yet play in English as usual. What each release contains: [docs/CONTENT.md](docs/CONTENT.md).
 
-Scenes that are not dubbed yet play in English as usual.
-
-> **Only the opening of the story is dubbed for now.** To hear it, start a new game: move the `data\7952987A\saves` folder of your runner (for example `vodka\data\7952987A\saves` or `Larp\data\7952987A\saves`) somewhere safe, start the game, and enjoy. Put the folder back afterwards to get your progress back.
+> **The dub follows the story from the start.** To hear it, start a new game: move the `data\7952987A\saves` folder of your runner (for example `vodka\data\7952987A\saves` or `Larp\data\7952987A\saves`) somewhere safe, start the game, and enjoy. Put the folder back afterwards to get your progress back.
 
 ## Requirements
 
@@ -42,7 +36,8 @@ Manual install: copy the `mods` folder of the zip into your runner folder, or fo
 
 ```
 mods\french-touch.dll
-mods\french-touch\*.ftp      (one file per dubbed scene and per kind: audio, subtitles)
+mods\french-touch\*.ftp      (audio, one file per dubbed scene)
+mods\french-touch\*.ftt      (subtitles, one text file per scene)
 ```
 
 To uninstall, double-click `uninstall.cmd`, or delete those two entries.
@@ -59,6 +54,8 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 | `overlaps ... skipped` | Two patches change the same bytes (mixed versions in the folder); reinstall |
 | `already modified ... hook skipped` | Another mod hooks file reads (for example iospy); disable it |
 | `no patch found` | The `french-touch` folder is missing next to the DLL |
+| `text: hooked the text lookup` | Subtitles will be served by the mod |
+| `text: unexpected code at image+...` | Different game build or another mod on the same function; subtitles stay official |
 
 ## Installation en français
 
@@ -66,7 +63,7 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier.
 3. Lance le jeu comme d'habitude. Si ton launcher a une page Mods, vérifie que `french-touch` est activé.
 
-> **Seul le début de l'histoire est doublé pour l'instant.** Pour l'entendre, commence une nouvelle partie : déplace le dossier `data\7952987A\saves` de ton runner (par exemple `vodka\data\7952987A\saves` ou `Larp\data\7952987A\saves`) dans un endroit sûr, lance le jeu et profite. Remets le dossier ensuite pour retrouver ta progression.
+> **Le doublage suit l'histoire depuis le début.** Ce que contient chaque version : [docs/CONTENT.md](docs/CONTENT.md). Pour l'entendre, commence une nouvelle partie : déplace le dossier `data\7952987A\saves` de ton runner (par exemple `vodka\data\7952987A\saves` ou `Larp\data\7952987A\saves`) dans un endroit sûr, lance le jeu et profite. Remets le dossier ensuite pour retrouver ta progression.
 
 Installation à la main : copie le dossier `mods` de l'archive dans le dossier de ton runner, ou pour MiniXS dans `%LOCALAPPDATA%\larp` (voir le tableau plus haut). Pour désinstaller : `uninstall.cmd`, ou supprime `mods\french-touch.dll` et le dossier `mods\french-touch`.
 
@@ -76,11 +73,12 @@ Tu veux participer au doublage ? Contacte le responsable du projet sur Fluxer : 
 
 ## How it works
 
-1. At startup the runner loads `french-touch.dll`, which reads the patches in `mods\french-touch\*.ftp`.
+1. At startup the runner loads `french-touch.dll`, which reads the patches in `mods\french-touch\*.ftp` and the subtitles in `mods\french-touch\*.ftt`.
 2. The first time the game opens a patched archive, the DLL checks the CRC32 of the original range in the player's files and of the French result.
 3. Every game read that touches that range is changed on the fly (`NtReadFile` hook): only the bytes read are rebuilt, nothing is kept in memory. Everything else is untouched.
+4. Subtitles do not go through the archive: when the game looks up a line we adapted, the DLL hands it our text instead (hook on the game's text lookup). Lines have no length limit.
 
-A `.ftp` patch holds our new bytes plus "copy this range from the original" instructions. There is one patch per scene and per kind (audio, subtitles), named after the scene: `ch01-cs01-audio-story000-164af0000.ftp`. Details in [docs/FORMATS.md](docs/FORMATS.md) and [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+A `.ftp` patch holds our new bytes plus "copy this range from the original" instructions; there is one per dubbed scene, named after it: `ch01-cs01-audio-story000-164af0000.ftp`. A `.ftt` file is plain text, one `<code> = <text>` per line: `ch01-cs01-text.ftt`. Details in [docs/FORMATS.md](docs/FORMATS.md) and [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ## Building from source
 
@@ -91,7 +89,7 @@ pip install -r requirements.txt
 powershell -ExecutionPolicy Bypass -File dll\build.ps1
 python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
 powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test
-powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.1
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.3.0
 ```
 
 `build_scene.py` needs your own copy of the game (read only) and the scene recording in `input\`. Every step is described in [docs/PIPELINE.md](docs/PIPELINE.md).
@@ -100,8 +98,9 @@ powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.
 
 | Document | Content |
 |---|---|
+| [CONTENT.md](docs/CONTENT.md) | What each release contains |
 | [PIPELINE.md](docs/PIPELINE.md) | From a recording to a patch: every step and tool |
-| [FORMATS.md](docs/FORMATS.md) | AWC streamed banks, string tables, the `.ftp` patch format |
+| [FORMATS.md](docs/FORMATS.md) | AWC streamed banks, string tables, the `.ftp` and `.ftt` formats |
 | [CAPTURE.md](docs/CAPTURE.md) | Finding which files a scene reads, with iospy |
 | [SUBTITLES.md](docs/SUBTITLES.md) | Where the cutscene subtitles live and how to replace them |
 | [DISTRIBUTION.md](docs/DISTRIBUTION.md) | What is published, and where |

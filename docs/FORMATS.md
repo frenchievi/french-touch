@@ -41,9 +41,11 @@ A block holds, in order:
 3. Padding to the next multiple of 2048.
 4. The pages of each track, track after track.
 
-Exact decoding: decode each block with a **fresh** Opus decoder, drop its first `skip` samples (the overlap with the previous block, used as pre-roll), join the blocks, cut to the declared sample count. `a3[b]` equals the first seek entry of block b plus `skip`, the same for every track.
+Exact decoding: a block with `skip` > 0 starts a **fresh** Opus decoder and drops its first `skip` samples (the overlap with the previous block, used as pre-roll); a block with `skip` = 0 goes on with the **same** decoder as the previous block. Join the blocks and cut to the declared sample count. A game capture matches only this: decoded with a fresh decoder, a `skip` = 0 block loses its first 2.5 ms, and the game's own music would have holes. A re-encoded `skip` = 0 block must therefore be encoded as the continuation of the previous one. `a3[b]` equals the first seek entry of block b plus `skip`, the same for every track.
 
 **Keep the page layout.** At some shot changes the game does not seek by time: it plays pages by their position in the block. In cutscene 1, the shot that starts at 41.24 s played silence for exactly the span of the original pages 2 to 5 of block 4, because the re-encoded track had a different number of packets per page. A re-encoded track-block must therefore keep the original packet count per page, so that its header and seek table stay byte-identical; `rebuild_streamed.py` caps packet sizes to each page's budget to do so.
+
+The page budget is set by the original audio: a page is always 2048 bytes, so a page where the English track was silent holds many small packets, down to about 7 kb/s for 2 s. French speech that falls there gets that budget. Cutting full-band CELT packets to that size crackles. `rebuild_streamed.py` shares the page budget by need (the size each packet wants, weighted by its loudness, so speech comes before the ambience under it) and codes each packet for its share: CELT full band (like the game's packets) from 44 kb/s, hybrid from 14 kb/s, SILK wide band below. The game ships only CELT packets, but the runners decode with libopus (VODKA: libopus 1.5.2), which plays every Opus mode.
 
 ## String table (`0DRP`)
 
@@ -82,3 +84,13 @@ Ops describe the new range in order:
 The DLL rejects a patch when the original CRC does not match, an op leaves the range, the total length is wrong, or the result CRC does not match, and skips a patch whose range overlaps one already loaded. The archive is matched by file name, wherever it lives. Patch files are memory-mapped, and each game read gets only the ops it overlaps, so memory use does not grow with the number of patches.
 
 Patch files are named `<scene id>-<kind>-<archive>-<offset in hex>.ftp`, for example `ch01-cs01-audio-story000-164af0000.ftp`: the scene id (`ch<chapter>-cs<cutscene>`, or `ch<chapter>-m<mission>`) makes them easy to find, and the archive and offset make them unique.
+
+## Text file `.ftt`
+
+UTF-8 text, one line per text: `<code> = <text>`, where the code is the 8 hex digits of the line's hash, as in the string table. `#` starts a comment line; spaces around `=` and at the end of a line are ignored. `~n~` is a line break and `~n~~m~` a change of speaker, as in the game's own text. When two files give the same code, the one read last wins.
+
+The DLL loads every `<name>\*.ftt` at startup and hooks the game's text lookup (image `+0x37580d0`, `(ctx, code, flag, out)` returning a text object `{vtable, char *text}`). The game's lookup always runs; for one of our codes its answer is swapped for an object with the same vtable and our text, only when the vtable's text getter is the plain one (`mov rax, [rcx+8]`). The hook is a 5-byte jump written over the function's first instruction (or over a runner's `jmp [rip+0]` thunk, moved whole). If the code there is anything else, nothing is hooked and the game shows its own text.
+
+With an empty file `<name>\textlog.on` next to the `.ftt` files, the DLL also logs every code the game looks up, once, with its text (`textlog <code>: <text>`), in the order they show: that is how to find the code of a line on screen.
+
+Text files are named `<scene id>-text.ftt`, for example `ch01-cs01-text.ftt`.

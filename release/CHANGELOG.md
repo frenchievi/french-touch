@@ -2,6 +2,28 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.3.0 - The whole first cutscene in French
+
+The first cutscene is now dubbed to its end, with its subtitles. What each release contains: `docs/CONTENT.md`.
+
+### What's new
+
+- The second part of the first cutscene is dubbed, with subtitles written for the dub.
+- Subtitles are now served by the mod from a text file (`mods\french-touch\ch01-cs01-text.ftt`) instead of being written into the game's archive. Lines have no length limit any more, so none had to be shortened. The installer removes the old subtitle patch.
+- Clearer voice where a French line falls on a quiet moment of the English track, where the game leaves very little room for sound: no more crackle there.
+- Fixed a few milliseconds of glitch at two points of the cutscene, where the game chains two blocks of sound.
+- For contributors and forks: with an empty file `mods\french-touch\textlog.on`, the log lists the code and text of every line the game shows (see `docs/SUBTITLES.md`).
+
+### Known issues
+
+- One short line in the middle of the cutscene stays in English: it is not in the recording.
+- The new subtitle system is tested in game on VODKA. On LarpCity and MiniXS, reports are welcome.
+- The larp forks (such as larp-amd) use the same mod loader and should work, but are not tested yet.
+
+### En bref
+
+Toute la première cinématique est doublée, avec ses sous-titres. Les sous-titres sont maintenant fournis par le mod depuis un fichier texte : plus de limite de longueur, aucune réplique n'a dû être raccourcie. La voix est plus propre là où une réplique française tombe sur un silence de la version anglaise, et un petit raté du son à deux endroits de la cinématique est corrigé.
+
 ## 0.2.1 - MiniXS support
 
 Same dub and subtitles as 0.2.0. This version is about installing.

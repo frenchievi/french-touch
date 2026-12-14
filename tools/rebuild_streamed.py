@@ -2,10 +2,16 @@
 and the block timing unchanged, and optionally writes the matching .ftp patch.
 
 For each block of a replaced track: same packet count, same `samples`, same `skip` overlap and same
-start; encoded with a fresh encoder (the game decodes each block with a fresh decoder), compensating
-the encoder lookahead. Each page holds the same packets as in the original, so block headers and seek
+start, compensating the encoder lookahead. A block with an overlap (`skip` > 0) is decoded by the game with
+a fresh decoder, so it gets a fresh encoder; a block without one is decoded by the game as the continuation
+of the previous block (a game capture matches only that), so its encoder goes on from the previous block's. Each page holds the same packets as in the original, so block headers and seek
 tables are unchanged (packet sizes are capped to the page budget). Blocks whose audio did not change
 keep their original packets.
+
+The page budget follows the original audio: a page where the game track was silent holds many packets in
+2048 bytes, down to a few kb/s. The page budget is shared out by what each packet needs (speech, not pauses),
+and each page is coded for what its speech packets get, in Opus's speech modes when that is little, instead of
+cutting full-band packets to size.
 
 Usage: python -I rebuild_streamed.py <bank.awc> <output.awc> <k=track.wav> [...] [--identity]
        [--patch <output.ftp> <archive name.rpf> <bank offset in the archive>]
@@ -48,19 +54,57 @@ def pack_pages_as(packets, firsts):
     return b''.join(pages)
 
 
-def page_caps(sizes, firsts):
-    """Per-packet size caps so that each page of the original layout holds its packets: the page budget is
-    shared in proportion to the sizes the encoder wanted."""
+def page_caps(sizes, firsts, weights=None):
+    """Per-packet size caps so that each page of the original layout holds its packets. A page with room gives
+    each packet the size the encoder wanted; a page short of room shares its budget in proportion to those
+    sizes times `weights`, never above what a packet wanted, the rest going to the others."""
+    sizes = np.asarray(sizes, dtype=float)
+    weights = np.ones(len(sizes)) if weights is None else np.asarray(weights, dtype=float)
     bounds = list(firsts) + [len(sizes)]
     caps = []
     for a, b in zip(bounds, bounds[1:]):
-        want = np.array(sizes[a:b], dtype=float)
+        want, w = sizes[a:b], weights[a:b]
         budget = PAGE - 2 - 2 * (b - a)
-        c = np.maximum(3, np.floor(want * min(1.0, budget / want.sum()))).astype(int)
+        if want.sum() <= budget:
+            c = want.copy()
+        else:
+            c, free, left = np.zeros(b - a), np.ones(b - a, bool), float(budget)
+            for _ in range(8):                      # water-filling
+                share = want * w * free
+                if not free.any() or share.sum() <= 0:
+                    break
+                c[free] = share[free] * left / share.sum()
+                over = free & (c > want)
+                if not over.any():
+                    break
+                c[over] = want[over]
+                free &= ~over
+                left = budget - c[~free].sum()
+        c = np.maximum(3, np.floor(c)).astype(int)
         while c.sum() > budget:  # the 3-byte floor can push a dense page over
             c[np.argmax(c)] -= 1
         caps += list(c)
     return caps
+
+
+def loudness_weights(seg, firsts):
+    """Per-packet weight from its loudness against its page: speech gets the budget before the quiet ambience
+    under it, which costs as much in full-band CELT."""
+    fr = seg[:len(seg) // O.FRAME * O.FRAME].astype(np.float64).reshape(-1, O.FRAME)
+    rms = np.sqrt((fr ** 2).mean(1)) + 1.0
+    out = np.ones(len(rms))
+    bounds = list(firsts) + [len(rms)]
+    for a, b in zip(bounds, bounds[1:]):
+        out[a:b] = np.clip(rms[a:b] / np.median(rms[a:b]), 0.2, 6)
+    return out
+
+
+def packet_rates(caps):
+    """Bitrate to code each packet at: what its cap allows, smoothed over its neighbours so that the codec mode
+    does not flip at every packet."""
+    r = np.asarray(caps, dtype=float) * 8 * 48000 / O.FRAME
+    r = np.maximum(r, np.maximum(np.r_[r[1:], r[-1]], np.r_[r[0], r[:-1]]) * 0.8)
+    return np.clip(r, 6000, 64000)
 
 
 def load_wav(p):
@@ -118,6 +162,7 @@ def main(src, dst, repl, identity=False, patch=None):
     news = {k: load_wav(p) for k, p in repl.items()}
     D = O.lookahead()
     report, kept = [], []
+    enc_after = {}   # track -> (encoder state at the end of the previous block, next input sample)
     for b, per in enumerate(lay['blocks']):
         p = lay['data_off'] + b * bsz
         cap = min(bsz, len(d) - p)  # the last block is truncated in the file
@@ -137,11 +182,13 @@ def main(src, dst, repl, identity=False, patch=None):
             ref = O.decode(opus_packets(d, per[k]['data'], per[k]['pages'] * PAGE)).astype(np.int32)[sk:]
             x = news[k][start[k] + sk:start[k] + sk + len(ref)].astype(np.int32)
             ref = ref[:len(x)]
+            if not sk:                     # decoded here without the previous block: its first frame differs
+                x, ref = x[O.FRAME:], ref[O.FRAME:]
             if len(x) and np.abs(x - ref).max() <= 3:
                 same.add(k)
         kept.append(len(same))
 
-        def build(rate_idx):
+        def build(rate_idx, ends):
             hdrs, seeks, datas, srcs = [], [], [], []
             for k in range(ntr):
                 if (k in news and k in same) or (k not in news and not identity):
@@ -158,8 +205,15 @@ def main(src, dst, repl, identity=False, patch=None):
                     part = news[k][st + D:st + D + len(seg)]
                     seg[:len(part)] = part
                     firsts = [(x - st) // O.FRAME for x in seek0[k]]
-                    free = O.Encoder(RATES[rate_idx]).encode(seg)
-                    pk = O.Encoder(RATES[rate_idx]).encode(seg, page_caps([len(p) for p in free], firsts))
+                    go_on = per[k]['skip'] == 0 and k in enc_after and enc_after[k][1] == st + D
+                    base = enc_after[k][0] if go_on else O.Encoder(RATES[rate_idx])
+                    # the page budget goes to the packets that need it (speech), not evenly (pauses cost little)
+                    free = base.clone().encode(seg, bitrates=np.full(npk[k], RATES[rate_idx]))
+                    caps = page_caps([len(p) for p in free], firsts, loudness_weights(seg, firsts))
+                    rate = packet_rates(caps)
+                    enc = base.clone()
+                    pk = enc.encode(seg, caps, bitrates=rate)
+                    ends[k] = (enc, st + D + len(seg))
                     hdrs.append(tuple(h))
                     seeks.append(seek0[k])
                     datas.append(pack_pages_as(pk, firsts))
@@ -175,12 +229,15 @@ def main(src, dst, repl, identity=False, patch=None):
             return block_bytes(hdrs, seeks, datas, srcs)
 
         ri = 0
-        blk, ops = build(ri)
+        ends = {}
+        blk, ops = build(ri, ends)
         while len(blk) > cap:
             ri += 1
             if ri >= len(RATES):
                 raise SystemExit(f'block {b}: cannot fit in {cap} bytes')
-            blk, ops = build(ri)
+            ends = {}
+            blk, ops = build(ri, ends)
+        enc_after = ends     # a track kept as is in this block leaves the next one a fresh encoder
         report.append((b, RATES[ri] // 1000, cap - len(blk)))
         out += blk + bytes(cap - len(blk))
         all_ops += ops + [('data', bytes(cap - len(blk)))]

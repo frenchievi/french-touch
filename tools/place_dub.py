@@ -3,10 +3,12 @@
 new_t0 = t0 + mask * (placed_dub * gain - en_voice)
   en_voice  Demucs estimate of the English voice inside t0; the rest of t0 (close SFX) is kept as is
   mask      1 where the dub is placed, 20 ms fades at the edges, 0 elsewhere (original English)
-  gain      matches the dub level to the English voice (active parts), plus extra_gain_db, then per line
+  gain      matches the level of each recording to the English voice (active parts), plus extra_gain_db, then per line
             (line_level, on by default) so every line sits at the level of the English voice around it;
             line_gains [[start s, end s, dB], ...] are applied last, for lines too soft to be heard over the music
 
+The config lists the recordings in "dubs": [{"voice": separated voice, "segments": segments file}, ...]
+(or a single "dub_voice" + "segments").
 Writes t0_dub.wav, dub_aligned.wav (dub alone at game timing) and stereo previews preview_original/dub.wav.
 Usage: python -I place_dub.py <config.json>
 """
@@ -161,27 +163,39 @@ def level_lines(voice, en, max_up_db=8.0, max_down_db=4.0, thr_db=-40, gap_s=0.3
 
 def main(cfg):
     c = json.load(open(cfg))
-    t0, en, dub = load(c['t0']), load(c['en_voice']), load(c['dub_voice'])
+    t0, en = load(c['t0']), load(c['en_voice'])
     n = len(t0)
     en = en[:n]
-    segs = json.load(open(c['segments']))
+    dubs = c.get('dubs') or [{'voice': c['dub_voice'], 'segments': c['segments']}]
     end_cap = c.get('game_end_cap')
-    placed, mask = np.zeros(n), np.zeros(n)
+    voice, mask = np.zeros(n), np.zeros(n)
     fade = int(0.020 * SR)
-    for s in segs:
-        gs, ge = int(round(s['game_start'] * SR)), int(round(s['game_end'] * SR))
-        if end_cap:
-            ge = min(ge, int(end_cap * SR))
-        if ge <= gs:
-            continue
-        rs = gs - int(round(s['offset'] * SR))
-        chunk = dub[rs:rs + (ge - gs)]
-        placed[gs:gs + len(chunk)] += chunk * ramp(len(chunk), fade)
-        mask[gs:gs + len(chunk)] = np.maximum(mask[gs:gs + len(chunk)], ramp(len(chunk), fade))
+    gains = []
+    for d in dubs:
+        dub = load(d['voice'])
+        placed, m = np.zeros(n), np.zeros(n)
+        for s in json.load(open(d['segments'])):
+            gs, ge = int(round(s['game_start'] * SR)), int(round(s['game_end'] * SR))
+            if end_cap:
+                ge = min(ge, int(end_cap * SR))
+            ge = min(ge, n)
+            if ge <= gs:
+                continue
+            rs = gs - int(round(s['offset'] * SR))
+            if rs < 0:  # rounding can put a segment that starts the recording one sample before it
+                gs, rs = gs - rs, 0
+            chunk = dub[rs:rs + (ge - gs)]
+            if len(chunk) < ge - gs - SR // 100:
+                print(f'warning: recording too short for game {gs / SR:.2f}-{ge / SR:.2f} s '
+                      f'({len(chunk) / SR:.2f} of {(ge - gs) / SR:.2f} s placed)')
+            placed[gs:gs + len(chunk)] += chunk * ramp(len(chunk), fade)
+            m[gs:gs + len(chunk)] = np.maximum(m[gs:gs + len(chunk)], ramp(len(chunk), fade))
+        zone = m > 0.5
+        g = active_rms(en[zone]) / max(active_rms(placed[zone]), 1e-9) * 10 ** (c.get('extra_gain_db', 0) / 20)
+        gains.append(20 * np.log10(g))
+        voice += placed * g
+        mask = np.maximum(mask, m)
     zone = mask > 0.5
-    g = active_rms(en[zone]) / max(active_rms(placed[zone]), 1e-9)
-    g *= 10 ** (c.get('extra_gain_db', 0) / 20)
-    voice = placed * g
     if c.get('line_level', True):
         voice, lines = level_lines(voice, en, c.get('line_level_max_db', 8.0))
         print(f'line levels matched to the English voice: {len(lines)} lines, '
@@ -205,7 +219,7 @@ def main(cfg):
     new_t0, nfix = limit_peaks(new_t0, 10 ** (-1 / 20), where=mask > 0)
     if nfix:
         print(f'limiter: {nfix} peak groups brought under -1 dBFS')
-    print(f'dub gain {20 * np.log10(g):+.1f} dB; dubbed span {zone.sum() / SR:.1f} s; '
+    print(f'dub gain {", ".join(f"{x:+.1f}" for x in gains)} dB; dubbed span {zone.sum() / SR:.1f} s; '
           f't0_dub peak {20 * np.log10(np.abs(new_t0).max()):.1f} dBFS')
     save(f'{out}/t0_dub.wav', new_t0)
     save(f'{out}/dub_aligned.wav', voice)

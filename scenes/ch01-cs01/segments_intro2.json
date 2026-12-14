@@ -1,0 +1,23 @@
+[
+ {
+  "rec_start": 0.0,
+  "rec_end": 42.95,
+  "offset": 118.394729,
+  "game_start": 118.3947,
+  "game_end": 161.3447
+ },
+ {
+  "rec_start": 42.95,
+  "rec_end": 73.125,
+  "offset": 139.311396,
+  "game_start": 182.2614,
+  "game_end": 212.4364
+ },
+ {
+  "rec_start": 73.125,
+  "rec_end": 90.0655,
+  "offset": 139.311375,
+  "game_start": 212.4364,
+  "game_end": 229.3769
+ }
+]

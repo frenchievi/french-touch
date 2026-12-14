@@ -5,14 +5,18 @@
 Steps (each one is skipped when its output already exists in the work folder):
   1. read the bank from the game archive (read-only, CRC32 checked)
   2. sample-exact decode of every track          streamed_exact.py
-  3. Demucs voice separation of the game voice track and of the dub recording
-  4. align the recording to the game             align_dub.py + refine_cuts.py (skipped if the scene ships segments)
+  3. Demucs voice separation of the game voice track and of each dub recording
+  4. align each recording to the game            align_dub.py + refine_cuts.py (skipped if the scene ships its segments)
   5. place the dub on the voice track            place_dub.py
   6. carry the new voice into the echo tracks    echo_transfer.py
   7. rebuild the bank and write the patch        rebuild_streamed.py
   8. decode and compare                          verify_bank.py
-  9. subtitles, if the scene has a "subtitles" entry   text_patch.py
-Outputs: <work>/<id>/ (working files, never published) and <dist>/patches/<id>-<audio|subs>-<archive>-<offset>.ftp
+  9. subtitles, if the scene has a "subtitles" entry: <id>-text.ftt, served by the DLL in place of the game's lines
+Outputs: <work>/<id>/ (working files, never published), <dist>/patches/<id>-audio-<archive>-<offset>.ftp
+and <dist>/patches/<id>-text.ftt
+
+A scene can take several recordings (one per part of a long cutscene): "dubs" is a list of
+{"file": recording, "segments": shipped segments file (optional)}. A single "dub" (+ "segments") also works.
 """
 import argparse, glob, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +39,23 @@ def patch_name(scene_id, kind, rpf, offset):
     return f'{scene_id}-{kind}-{os.path.splitext(os.path.basename(rpf))[0]}-{offset:x}.ftp'
 
 
+def text_name(scene_id):
+    return f'{scene_id}-text.ftt'
+
+
+def write_texts(edits_path, out_path, scene_id):
+    """<key> = <text> lines for the DLL (text.c), from the scene's subtitles file. Returns the line count."""
+    import text_patch
+    edits = text_patch.load_edits(edits_path)
+    with open(out_path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'# French Touch texts, {scene_id}: <key> = <text>\n')
+        for k, t in edits.items():
+            if '\n' in t or '\r' in t:
+                raise SystemExit(f'{k}: a line break must be written ~n~')
+            f.write(f'{k:08x} = {t}\n' if isinstance(k, int) else f'{k} = {t}\n')
+    return len(edits)
+
+
 def demucs(src, outdir):
     """Splits src into vocals.wav / no_vocals.wav; returns their folder."""
     stem = os.path.splitext(os.path.basename(src))[0]
@@ -42,6 +63,12 @@ def demucs(src, outdir):
     if not os.path.exists(os.path.join(dst, 'vocals.wav')):
         subprocess.run([sys.executable, '-m', 'demucs', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', outdir, src], check=True)
     return dst
+
+
+def dub_list(sc):
+    if 'dubs' in sc:
+        return sc['dubs']
+    return [{'file': sc['dub'], 'segments': sc.get('segments')}]
 
 
 def main():
@@ -79,23 +106,28 @@ def main():
     step('3. separation (Demucs)')
     sep = os.path.join(W, 'separation')
     sep_voice = demucs(T(tr['voice']), sep)
-    sep_dub = demucs(sc['dub'], sep)
+    dubs = [(d, demucs(d['file'], sep)) for d in dub_list(sc)]
 
     step('4. alignment')
     refs = [T(k) for k in tr['music'] + tr['sfx']] + [os.path.join(sep_voice, 'no_vocals.wav')]
-    seg = os.path.join(scene_dir, sc['segments']) if sc.get('segments') else os.path.join(W, 'segments.json')
-    if not os.path.exists(seg):
-        import align_dub, refine_cuts
-        align_dub.main(os.path.join(sep_dub, 'no_vocals.wav'), os.path.join(W, 'align.json'), refs)
-        refine_cuts.main(os.path.join(W, 'align.json'), os.path.join(sep_dub, 'no_vocals.wav'), seg, refs)
-    print(seg)
+    placed = []
+    for d, sep_dub in dubs:
+        stem = os.path.splitext(os.path.basename(d['file']))[0]
+        seg = os.path.join(scene_dir, d['segments']) if d.get('segments') else os.path.join(W, f'segments_{stem}.json')
+        if not os.path.exists(seg):
+            import align_dub, refine_cuts
+            align = os.path.join(W, f'align_{stem}.json')
+            align_dub.main(os.path.join(sep_dub, 'no_vocals.wav'), align, refs)
+            refine_cuts.main(align, os.path.join(sep_dub, 'no_vocals.wav'), seg, refs)
+        print(seg)
+        placed.append({'voice': os.path.join(sep_dub, 'vocals.wav'), 'segments': seg})
 
     step('5. dub placement')
     dub = os.path.join(W, 'dub')
     os.makedirs(dub, exist_ok=True)
     others = {f't{k}': T(k) for k in range(8) if k not in (tr['voice'], tr['audio_description'])}
-    cfg = dict(t0=T(tr['voice']), en_voice=os.path.join(sep_voice, 'vocals.wav'), dub_voice=os.path.join(sep_dub, 'vocals.wav'),
-               segments=seg, out_dir=dub, others=others, preview=sc.get('preview', [0, 60]))
+    cfg = dict(t0=T(tr['voice']), en_voice=os.path.join(sep_voice, 'vocals.wav'), dubs=placed,
+               out_dir=dub, others=others, preview=sc.get('preview', [0, 60]))
     for key in ('extra_gain_db', 'game_end_cap', 'leak_refs', 'line_gains'):
         if key in sc:
             cfg[key] = sc[key]
@@ -132,17 +164,9 @@ def main():
     st = sc.get('subtitles')
     if st:
         step('9. subtitles')
-        import text_patch
-        st_off = int(st['offset'], 0)
-        rpf = st.get('rpf', sc['rpf'])
-        block = os.path.join(W, 'subtitles_original.bin')
-        if not os.path.exists(block):
-            open(block, 'wb').write(text_patch.read_block(a.game, rpf, st_off, st['size'], st['crc32']))
-        edits = text_patch.load_edits(os.path.join(scene_dir, st['edits']))
-        text_patch.build(open(block, 'rb').read(), edits, os.path.basename(rpf), st_off,
-                         os.path.join(patches, patch_name(sc['id'], 'subs', rpf, st_off)),
-                         os.path.join(W, 'subtitles_edited.res'))
-
+        out = os.path.join(patches, text_name(sc['id']))
+        n = write_texts(os.path.join(scene_dir, st['edits']), out, sc['id'])
+        print(f'{n} lines: {out}')
 
 if __name__ == '__main__':
     main()

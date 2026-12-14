@@ -23,7 +23,7 @@ Install
 3. Start the game as usual. If your launcher has a Mods page, check that
    french-touch is enabled.
 
-Only the opening of the story is dubbed for now. To hear it, start a new game:
+The dub follows the story from the start. To hear it, start a new game:
 move the data\7952987A\saves folder of your runner (for example
 vodka\data\7952987A\saves) somewhere safe, start the game, and enjoy.
 Put the folder back afterwards to get your progress back.
@@ -54,7 +54,7 @@ Installation : extrais tout le zip, double-clique sur install.cmd et choisis ton
 runner (VODKA, LarpCity, MiniXS...). Lance ensuite le jeu comme d'habitude ; si ton
 launcher a une page Mods, vérifie que french-touch est activé.
 
-Seul le début de l'histoire est doublé pour l'instant. Pour l'entendre, commence
+Le doublage suit l'histoire depuis le début. Pour l'entendre, commence
 une nouvelle partie : déplace le dossier data\7952987A\saves de ton runner (par
 exemple vodka\data\7952987A\saves) dans un endroit sûr, lance le jeu et profite.
 Remets le dossier ensuite pour retrouver ta progression.

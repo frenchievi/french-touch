@@ -12,6 +12,8 @@
  * Hooks ntdll!NtReadFile: reads that overlap a patched range get their buffer fixed before the caller
  * sees it. Pending reads are waited for (event or handle) and fixed; APC completions are left alone.
  *
+ * It also serves texts from <dll dir>\<name>\*.ftt in place of the game's (text.c).
+ *
  * Log: <dll dir>\<name>.log
  */
 #define WIN32_LEAN_AND_MEAN
@@ -158,6 +160,8 @@ static void load_patches(const WCHAR *dir) {
     } while (FindNextFileW(f, &fd));
     FindClose(f);
 }
+
+#include "text.c"
 
 static BOOL read_at(HANDLE h, ULONGLONG pos, BYTE *dst, DWORD n) {
     while (n) {
@@ -431,6 +435,7 @@ static void start(HMODULE self) {
     logf_("%ls %s, %04d-%02d-%02d %02d:%02d:%02d, pid %lu", mod_name, FT_VERSION,
           st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, GetCurrentProcessId());
     load_patches(dir);
+    start_texts(dir);
     if (!npatches) return;
     qif = (NtQueryInformationFile_t)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
     orig_close = (NtClose_t)hook_syscall_stub("NtClose", (void *)hook_close);
@@ -443,7 +448,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(inst);
         start(inst);
     } else if (reason == DLL_PROCESS_DETACH) {
-        logf_("exit: %ld reads replaced (%ld async), %ld APC reads skipped", n_patched_reads, n_pending, n_apc_skipped);
+        logf_("exit: %ld reads replaced (%ld async), %ld APC reads skipped; %ld of %d texts used",
+              n_patched_reads, n_pending, n_apc_skipped, texts_used, ntexts);
     }
     return TRUE;
 }

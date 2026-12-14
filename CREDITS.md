@@ -23,3 +23,5 @@
 - [MSYS2](https://www.msys2.org/) and MinGW-w64: build toolchain.
 - Community documentation of the AWC format, which helped identify the Opus codec.
 - The VODKA, LarpCity and MiniXS runners, which run the game on PC and load native mods.
+- [GTA VI Deezer Radio](https://github.com/Johan0o0/GTA-VI-Deezer-Radio), whose text hook showed where the game looks up its text; the subtitle override uses the same function.
+- [VISE](https://github.com/letilav0/VISE), whose text label notes helped understand the game's text objects.

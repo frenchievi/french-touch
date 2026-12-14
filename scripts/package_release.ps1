@@ -2,7 +2,7 @@
 #   <Name>-<version>.zip               the player archive
 #     install.cmd, uninstall.cmd, install.ps1, README.txt
 #     mods\<Name>.dll
-#     mods\<Name>\*.ftp
+#     mods\<Name>\*.ftp, *.ftt
 #   <Name>-<version>-SHA256SUMS.txt    checksums of the zip and of every file in it; a release asset of its
 #                                      own, kept out of the zip so that it cannot be altered along with it
 #   <Name>-<version>-notes.md          release text: release\NOTES.md filled with the release\CHANGELOG.md
@@ -20,7 +20,8 @@ $zip = Join-Path $dist "$Name-$Version.zip"
 if ($NotesOnly) {
     if (-not (Test-Path $zip) -or -not (Test-Path $stage)) { throw "no built $Name-$Version.zip to write notes for" }
 } else {
-    $patches = Get-ChildItem (Join-Path $dist 'patches') -Filter *.ftp -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.LOCAL.ftp' }
+    $patches = Get-ChildItem (Join-Path $dist 'patches') -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.ftp', '.ftt' -and $_.BaseName -notlike '*.LOCAL' }
     if (-not (Test-Path $dll)) { throw 'no DLL: run dll\build.ps1 first' }
     if (-not $patches) { throw 'no patch in dist\patches: run tools\build_scene.py first' }
 

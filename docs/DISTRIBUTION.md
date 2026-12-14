@@ -6,7 +6,7 @@ Code (DLL, installer, tools), scene files (offsets, CRCs, alignments) and docume
 
 ## In releases
 
-One zip per version, built by `scripts/package_release.ps1`: the DLL, the `.ftp` patches, the installer and a README. Patches are never committed.
+One zip per version, built by `scripts/package_release.ps1`: the DLL, the `.ftp` patches, the `.ftt` subtitle files, the installer and a README. Patches are never committed.
 
 The checksums are not in the zip: a modified zip could carry modified checksums. The script writes them to `dist/<name>-<version>-SHA256SUMS.txt` (the zip, then every file in it), to attach to the release next to the zip.
 

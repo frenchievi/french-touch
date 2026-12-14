@@ -24,6 +24,10 @@ jobs:
               -o dist/$NAME.dll dll/mod.c -static-libgcc -Wl,--kill-at
           gcc -O2 -Wall -o dist/test_ft.exe dll/tests/test_ft.c
           objdump -p dist/$NAME.dll | grep "DLL Name"
+      - name: Test the text override
+        run: |
+          gcc -O2 -Wall -Werror -Wno-cast-function-type -o dist/test_text.exe dll/tests/test_text.c
+          ./dist/test_text.exe
       - name: Check installer syntax
         shell: pwsh
         run: |
