@@ -1,0 +1,40 @@
+# Never commit game data
+*.rpf
+*.awc
+*.bik
+*.bk2
+# Audio: extracts, recordings, separations
+*.wav
+*.mp3
+*.ogg
+*.opus
+*.flac
+input/
+work/
+samples/
+captures/
+
+# Build and release outputs (published as release assets)
+dist/
+build/
+*.dll
+*.exe
+*.o
+*.ftp
+*.zip
+
+# Logs
+*.log
+iospy-*.csv
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,84 @@
+# Formats
+
+All integers are little-endian.
+
+## AWC bank (`ADAT`)
+
+| Field | Size | Value |
+|---|---|---|
+| magic | 4 | `ADAT` |
+| version | 2 | 1 |
+| flags | 2 | `0xFF__` |
+| n | 4 | stream count |
+| header size | 4 | |
+
+Optional tables follow, in this order: 4 bytes if `flags & 0x40`, `u16[n]` if `flags & 1`, `u32[n+1]` if `flags & 0x20`.
+
+Then `u32 info[n]` (stream id in the low 29 bits, chunk count in the high 3), then every chunk descriptor as a `u64`: type in bits 56-63, size in bits 28-55, offset from the start of the bank in bits 0-27.
+
+| Type | Role |
+|---|---|
+| `0x55` | data |
+| `0x76` | format: samples, rate at +8, codec at +28, channels at +29 |
+| `0x48` | streamed bank descriptor |
+| `0xa3` | start sample of each block |
+| `0xbd` | markers (16 bytes each: name hash, sample position) |
+| `0x36` | peaks |
+| `0x5c`, `0xb2` | on dialogue lines (facial animation) |
+
+Codecs: `0x0B` Opus 48 kHz, `0x05` XMA2, `0x00`/`0x02` PCM.
+
+Opus packets are stored in zero-padded **2048-byte pages** of `[u16 size][packet]`. A packet never spans two pages, and each page keeps at least 2 free bytes for a `0000` terminator. Cutscenes use full-band CELT, 20 ms frames, about 64 kb/s VBR, packets of at most 160 bytes.
+
+### Multi-track streamed bank (chunk `0x48`)
+
+- Descriptor: `u32 n_blocks`, `u32 block_size` (0x80000), `u32 n_tracks`, then 16 bytes per track: `u32 id`, `u32 samples`, `u16 headroom`, `u16 rate`, `u8 codec`, `u8 channels`, `u16 0xFFFF`.
+- Blocks start at the `0x55` chunk, every `block_size` bytes. The last block is truncated in the file.
+
+A block holds, in order:
+1. 24 bytes per track: `FFFFFFFF`, `n_pages`, `skip`, `samples`, `0`, `0`.
+2. One `u32[n_pages]` table per track: the track sample position of the first packet of each page.
+3. Padding to the next multiple of 2048.
+4. The pages of each track, track after track.
+
+Exact decoding: decode each block with a **fresh** Opus decoder, drop its first `skip` samples (the overlap with the previous block, used as pre-roll), join the blocks, cut to the declared sample count. `a3[b]` equals the first seek entry of block b plus `skip`, the same for every track.
+
+**Keep the page layout.** At some shot changes the game does not seek by time: it plays pages by their position in the block. In cutscene 1, the shot that starts at 41.24 s played silence for exactly the span of the original pages 2 to 5 of block 4, because the re-encoded track had a different number of packets per page. A re-encoded track-block must therefore keep the original packet count per page, so that its header and seek table stay byte-identical; `rebuild_streamed.py` caps packet sizes to each page's budget to do so.
+
+## String table (`0DRP`)
+
+Subtitles and other texts are zlib streams (`78 da`) inside archives; decompressed, each one is a RAGE resource with magic `0DRP` at 0x10, version 0x7a, and pointers stored as `0x50000000 + offset`. The pointer at 0x38 leads to descriptors (`u32 type`, `u32 size`, `u64 pointer`; count at 0x48):
+
+| Type | Content |
+|---|---|
+| `0x00000010` | strings: NUL-terminated UTF-8 with tags such as `~n~` (new line) and `~tone~` |
+| `0x00000101` | hash map: groups of 16 control bytes (`hash & 0x7f`, `0x80` = empty) and 16 slots of `u32 hash, u32 0, u64 (index << 24) \| 1` |
+| `0xa8478889` | entries: `u64 0`, `u64 (string offset << 20) \| flags` |
+
+Each line is identified by the 32-bit hash of its label. `tools/strtbl.py` dumps a table.
+
+## Patch `.ftp` (`FTPATCH1`)
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 8 | `FTPATCH1` |
+| 8 | 8 | range offset in the archive |
+| 16 | 8 | range length |
+| 24 | 4 | CRC32 of the original range |
+| 28 | 4 | CRC32 of the result |
+| 32 | 4 | op count |
+| 36 | 2 | archive name length |
+| 38 | ... | archive name in UTF-8 (e.g. `story000.rpf`), then the ops |
+
+Ops describe the new range in order:
+
+| Type (u8) | Followed by | Effect |
+|---|---|---|
+| 1 | `u32 n`, `u32 source` | copy `n` bytes of the original range from `source` |
+| 2 | `u32 n`, `n` bytes | insert these bytes |
+| 3 | `u32 n` | `n` zero bytes |
+| 4 | `u32 n`, `u32 source`, `n` bytes | these bytes XOR the original range from `source` (used for recompressed text, where every byte changes) |
+
+The DLL rejects a patch when the original CRC does not match, an op leaves the range, the total length is wrong, or the result CRC does not match, and skips a patch whose range overlaps one already loaded. The archive is matched by file name, wherever it lives. Patch files are memory-mapped, and each game read gets only the ops it overlaps, so memory use does not grow with the number of patches.
+
+Patch files are named `<scene id>-<kind>-<archive>-<offset in hex>.ftp`, for example `ch01-cs01-audio-story000-164af0000.ftp`: the scene id (`ch<chapter>-cs<cutscene>`, or `ch<chapter>-m<mission>`) makes them easy to find, and the archive and offset make them unique.

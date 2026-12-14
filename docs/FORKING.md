@@ -1,0 +1,25 @@
+# Forking for another language
+
+This repository only ships the reference French dub; other languages and personal additions live in forks. The code is not tied to French: the DLL, the installer and the tools work the same for any dub. A fork mostly changes names and content.
+
+## Rename
+
+| Where | What |
+|---|---|
+| `dll/build.ps1`, `scripts/package_release.ps1` | `$Name` default (`french-touch`) |
+| `.github/workflows/build.yml` | `NAME` |
+| `README.md`, `release/README.txt`, `CREDITS.md` | project name, text, and the local-language install section |
+
+The DLL takes its name from its own file: `my-dub.dll` reads its patches from `mods\my-dub\` and logs to `mods\my-dub.log`. The installer takes the name from the DLL it ships. The patch format (`FTPATCH1`) stays as is.
+
+## Content
+
+- Put the recordings in `input/<id>/` and point `dub` in each `scenes/<id>/scene.json` at them.
+- Delete the shipped `segments` file of a scene (or the `"segments"` key) so the alignment runs on your recording.
+- Subtitle tables depend on the game language: capture them again with the game set to your language ([SUBTITLES.md](SUBTITLES.md)).
+
+Bank offsets, CRCs and track roles describe the game, not the language, so they stay valid. Keep the scene ids and the patch names: they come from the game's structure.
+
+## Limits
+
+Two dub mods cannot run at the same time: both hook the same function, and the second one logs `hook skipped` and stays off.

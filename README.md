@@ -1,0 +1,129 @@
+# French Touch
+
+[Download](../../releases/latest) · [Install](#install) · [Installation en français](#installation-en-français) · [How it works](#how-it-works) · [Documentation](#documentation)
+
+French Touch is a fan-made French dub for GTA VI on PC runners. Voice actors record the scenes, and a small native mod plays their voices in place of the English ones while the game runs.
+
+**This repository contains no game files, code or assets. The mod changes nothing on disk: it builds the dubbed audio from the player's own game files, as the game reads them.** It is an unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
+
+## Status
+
+| Scene | Status |
+|---|---|
+| First in-engine cutscene (`story000`), 0:00 to 1:48 | Dubbed, tested in game |
+| Rest of the first cutscene | Waiting for recordings |
+| French subtitles matching the dub, first cutscene | Done, tested in game, see [docs/SUBTITLES.md](docs/SUBTITLES.md) |
+
+Scenes that are not dubbed yet play in English as usual.
+
+> **Only the opening of the story is dubbed for now.** To hear it, start a new game: move the `data\7952987A\saves` folder of your runner (for example `vodka\data\7952987A\saves` or `Larp\data\7952987A\saves`) somewhere safe, start the game, and enjoy. Put the folder back afterwards to get your progress back.
+
+## Requirements
+
+- GTA VI, Xbox Series build **v1.0.2.1**. On any other build the mod detects the difference and stays off.
+- A runner that loads native `.dll` mods from a `mods` folder:
+
+| Runner | Mods folder | Tested in game |
+|---|---|---|
+| [VODKA](https://github.com/skuza-oss/vodka) | `mods\` next to `vodka.exe` | Yes |
+| LarpCity | `mods\` in the `Larp` folder (next to `bin\`) | Not yet |
+| larp forks such as larp-amd | same layout as LarpCity | Not yet |
+| [MiniXS](https://github.com/Androtim/MiniXS) | `mods\` next to `MiniXS.exe` | Not yet |
+
+All of these use the same native loader, which comes from LarpCity. Reports for the untested ones are welcome.
+
+## Install
+
+1. Download `french-touch-<version>.zip` from [Releases](../../releases/latest) and extract it anywhere.
+2. Double-click `install.cmd`. It lists the runners it finds on your PC; pick one, several, or paste a folder.
+3. Start the game as usual. If your launcher has a Mods page, check that `french-touch` is enabled.
+
+Manual install: copy the `mods` folder of the zip into your runner folder (see the table above). You should end up with:
+
+```
+mods\french-touch.dll
+mods\french-touch\*.ftp      (one file per dubbed scene and per kind: audio, subtitles)
+```
+
+To uninstall, double-click `uninstall.cmd`, or delete those two entries.
+
+### Troubleshooting
+
+The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
+
+| Log line | Meaning |
+|---|---|
+| `ready (original and result verified, ...)` | Your game files were recognised; the dub will play |
+| `read #N replaced` | The game is reading the dubbed audio |
+| `original CRC mismatch` | Different game build; the mod stays inactive |
+| `overlaps ... skipped` | Two patches change the same bytes (mixed versions in the folder); reinstall |
+| `already modified ... hook skipped` | Another mod hooks file reads (for example iospy); disable it |
+| `no patch found` | The `french-touch` folder is missing next to the DLL |
+
+## Installation en français
+
+1. Télécharge `french-touch-<version>.zip` dans [Releases](../../releases/latest) et extrais-le où tu veux.
+2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier.
+3. Lance le jeu comme d'habitude. Si ton launcher a une page Mods, vérifie que `french-touch` est activé.
+
+> **Seul le début de l'histoire est doublé pour l'instant.** Pour l'entendre, commence une nouvelle partie : déplace le dossier `data\7952987A\saves` de ton runner (par exemple `vodka\data\7952987A\saves` ou `Larp\data\7952987A\saves`) dans un endroit sûr, lance le jeu et profite. Remets le dossier ensuite pour retrouver ta progression.
+
+Installation à la main : copie le dossier `mods` de l'archive dans le dossier de ton runner (voir le tableau plus haut). Pour désinstaller : `uninstall.cmd`, ou supprime `mods\french-touch.dll` et le dossier `mods\french-touch`.
+
+En cas de problème, joins le fichier `mods\french-touch.log` à ton signalement dans [Issues](../../issues). La ligne `ready (original and result verified, ...)` veut dire que le mod a reconnu tes fichiers ; `original CRC mismatch` veut dire que ta version du jeu n'est pas prise en charge (le mod reste alors inactif).
+
+Tu veux participer au doublage ? Contacte le responsable du projet sur Fluxer : `frenchievi#5813`.
+
+## How it works
+
+1. At startup the runner loads `french-touch.dll`, which reads the patches in `mods\french-touch\*.ftp`.
+2. The first time the game opens a patched archive, the DLL checks the CRC32 of the original range in the player's files and of the French result.
+3. Every game read that touches that range is changed on the fly (`NtReadFile` hook): only the bytes read are rebuilt, nothing is kept in memory. Everything else is untouched.
+
+A `.ftp` patch holds our new bytes plus "copy this range from the original" instructions. There is one patch per scene and per kind (audio, subtitles), named after the scene: `ch01-cs01-audio-story000-164af0000.ftp`. Details in [docs/FORMATS.md](docs/FORMATS.md) and [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+## Building from source
+
+Requirements: Windows, [MSYS2](https://www.msys2.org/) with `mingw-w64-x86_64-gcc` and `mingw-w64-x86_64-opus`, Python 3.9+, ffmpeg on `PATH`.
+
+```powershell
+pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File dll\build.ps1
+python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
+powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.0
+```
+
+`build_scene.py` needs your own copy of the game (read only) and the scene recording in `input\`. Every step is described in [docs/PIPELINE.md](docs/PIPELINE.md).
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [PIPELINE.md](docs/PIPELINE.md) | From a recording to a patch: every step and tool |
+| [FORMATS.md](docs/FORMATS.md) | AWC streamed banks, string tables, the `.ftp` patch format |
+| [CAPTURE.md](docs/CAPTURE.md) | Finding which files a scene reads, with iospy |
+| [SUBTITLES.md](docs/SUBTITLES.md) | Where the cutscene subtitles live and how to replace them |
+| [DISTRIBUTION.md](docs/DISTRIBUTION.md) | What is published, and where |
+| [FORKING.md](docs/FORKING.md) | Making a dub in another language from this repository |
+
+| Folder | Content |
+|---|---|
+| [`dll/`](dll/) | The mod (C, MinGW) and its offline test |
+| [`tools/`](tools/) | Python production tools |
+| [`scenes/`](scenes/) | One folder per dubbed scene (`ch<chapter>-cs<cutscene>`, `ch<chapter>-m<mission>`): bank position, track roles, alignment, subtitles |
+| [`installer/`](installer/) | Player installer |
+| [`devtools/iospy/`](devtools/iospy/) | Read logger used to find a scene's files |
+| [`scripts/`](scripts/), [`release/`](release/) | Release packaging, changelog and release notes template |
+
+## Contributing
+
+This repository is the reference French dub and its content is curated by the project team. Bug reports and pull requests that fix something (code, installer, docs) are welcome; new scenes, dialogue or other languages are not accepted here. To add your own dialogue or make a dub in another language, fork it: [docs/FORKING.md](docs/FORKING.md) lists what to change.
+
+Voice actors who want to join the French dub can contact the project owner on Fluxer: `frenchievi#5813`.
+
+## License and credits
+
+French Touch, Copyright (C) 2026 Frenchie. The code is released under the [GNU General Public License v3.0](LICENSE). Voice recordings belong to their performers and are not covered by that license; they are only distributed inside release patches, with the performers' permission.
+
+Voice cast and third-party tools are listed in [CREDITS.md](CREDITS.md).

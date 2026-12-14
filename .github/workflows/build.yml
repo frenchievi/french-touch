@@ -1,0 +1,36 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+env:
+  NAME: french-touch
+jobs:
+  dll:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+      - name: Build
+        run: |
+          mkdir -p dist
+          gcc -O2 -Wall -Werror -Wno-cast-function-type -shared -DFT_VERSION="\"ci-${GITHUB_SHA::7}\"" \
+              -o dist/$NAME.dll dll/mod.c -static-libgcc -Wl,--kill-at
+          gcc -O2 -Wall -o dist/test_ft.exe dll/tests/test_ft.c
+          objdump -p dist/$NAME.dll | grep "DLL Name"
+      - name: Check installer syntax
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/installer/install.ps1", [ref]$null, [ref]$errors)
+          if ($errors) { $errors; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}-dll
+          path: dist/${{ env.NAME }}.dll

@@ -1,0 +1,55 @@
+# Pipeline
+
+From a scene recording to a `.ftp` patch.
+
+## Requirements
+
+- Windows, Python 3.9+, `pip install -r requirements.txt` (numpy, PyTorch CPU, Demucs, Zopfli).
+- `ffmpeg` and `ffprobe` on `PATH`.
+- MSYS2 with `pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-opus`. libopus is loaded from `C:\msys64\mingw64\bin`, or from `OPUS_DLL_DIR`.
+- A copy of the game at the supported build. It is only read.
+- The scene recording in `input/<id>/` (ignored by git), where `<id>` is the scene id, for example `ch01-cs01`.
+
+## Command
+
+```powershell
+python -I tools\build_scene.py scenes\ch01-cs01\scene.json --game "<game folder>"
+```
+
+Working files go to `work/<id>/` and the patches to `dist/patches/`, as `<id>-audio-<archive>-<offset>.ftp` and `<id>-subs-<archive>-<offset>.ftp`; both folders are ignored by git. A step whose output already exists is skipped: delete it from `work/` to run it again.
+
+## Steps
+
+| # | Step | Tool | Output in `work/<id>/` |
+|---|---|---|---|
+| 1 | Read the bank from the archive, check CRC32 | `build_scene.py` | `bank_original.awc` |
+| 2 | Sample-exact decode of every track | `streamed_exact.py` | `stems/t<k>_<id>.wav` |
+| 3 | Voice separation of the game voice track and of the recording | Demucs `htdemucs` | `separation/` |
+| 4 | Align the recording to the game timeline, cuts included | `align_dub.py`, `refine_cuts.py` | `segments.json` |
+| 5 | Place the dub on the voice track instead of the English voice | `place_dub.py` | `dub/t0_dub.wav`, previews |
+| 6 | Replace the English reverb with the dub's | `echo_transfer.py` | `dub/t1_dub.wav`, `dub/t5_dub.wav` |
+| 7 | Re-encode with the original page layout, rebuild the bank at the same size, write the patch ([why](FORMATS.md#multi-track-streamed-bank-chunk-0x48)) | `rebuild_streamed.py` | `bank_dub.awc`, `dist/patches/<id>-audio-*.ftp` |
+| 8 | Decode like the game and compare with the target | `verify_bank.py` | report |
+| 9 | Subtitles, if the scene has a `subtitles` entry ([SUBTITLES.md](SUBTITLES.md)) | `text_patch.py` | `dist/patches/<id>-subs-*.ftp` |
+
+### Notes
+
+- **Alignment (4).** The recording's accompaniment (no voice) is matched against the game's music and SFX in 3 s windows; a cut in the recording shows as a jump in offset. Each segment is then aligned to the sample and each cut is located exactly. A scene that ships its segments (`"segments"` in `scene.json`) skips this step.
+- **Placement (5).** New voice track = game voice track - English voice (Demucs) + aligned dub, so the close SFX of that track stay. The dub level is matched to the English one, and a local limiter handles peaks inside the dubbed span only. Each dubbed line is then matched to the level of the English voice around it (`line_level`), and the scene's `line_gains` raise lines spoken too softly to be heard over the game's music. Where an English line runs past the end of the recording (a line cut off by a video edit), its English voice is removed as well, up to 1.5 s (`english_edge_max_s`).
+- **Echo (6).** A convolutive transfer function from the voice track to each reverb track is estimated over 4 s windows and applied to the difference (new voice - old voice). No echo is added where the game mutes the track.
+- **Bank (7).** Same block count, same overlaps, same file size. Blocks where a track did not change keep their original packets. A re-encoded track-block keeps the original number of packets in each page, so its header and seek table do not change; where the dub is denser than the English (speech over an English silence), packets are made smaller to fit their page. A block drops below 64 kb/s only if it would not fit otherwise.
+- **Music leak.** A dub extracted from a mixed video still carries some game music. `cancel_leak.py` (`leak_refs` in the scene file) can attenuate it, with a small gain. Clean actor recordings are by far the best source.
+
+## Offline DLL test
+
+```powershell
+powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test
+```
+
+The test takes the audio patch of a scene (`-Scene`, default `ch01-cs01`), creates a sparse fake `story000.rpf` with the original bank at its offset, then checks every way the game reads: synchronous, positional, asynchronous, straddling the edges, and outside the range. `test_ft.exe` can be run by hand on any patch: `test_ft <dll> <fake archive> <original range> <expected range> <offset>`.
+
+## Adding a scene
+
+1. Find the bank the scene reads, with an iospy capture ([CAPTURE.md](CAPTURE.md)).
+2. Create `scenes/<id>/scene.json` from the `ch01-cs01` one, with `id` set to the folder name (`ch<chapter>-cs<cutscene>` or `ch<chapter>-m<mission>`): archive, offset, size, CRC32 and the role of each track. Listen to the tracks and use `stem_relations.py` to tell them apart.
+3. Run `build_scene.py`, listen to the previews in `work/<id>/dub/`, then test in game.

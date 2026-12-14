@@ -1,0 +1,9 @@
+# Production tools (Python 3.9+). Also needs ffmpeg/ffprobe on PATH and libopus
+# (MSYS2: pacman -S mingw-w64-x86_64-opus).
+numpy>=1.24
+# Voice separation. CPU build of PyTorch:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.0
+demucs==4.0.1
+# Subtitle recompression
+zopfli>=0.2

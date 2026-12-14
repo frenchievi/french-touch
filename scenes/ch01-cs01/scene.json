@@ -1,0 +1,44 @@
+{
+ "id": "ch01-cs01",
+ "description": "First in-engine cutscene (story000), first part dubbed (game time 0 to 107.7 s)",
+ "game_version": "Xbox Series v1.0.2.1",
+ "rpf": "pack/story000/story000.rpf",
+ "bank_offset": "0x164af0000",
+ "bank_size": 16467200,
+ "bank_crc32": "ed631057",
+ "tracks": {
+  "voice": 0,
+  "echo": [
+   1,
+   5
+  ],
+  "music": [
+   3,
+   4
+  ],
+  "sfx": [
+   2,
+   6
+  ],
+  "audio_description": 7
+ },
+ "dub": "input/ch01-cs01/intro_1.mp3",
+ "segments": "segments_intro1.json",
+ "preview": [
+  0,
+  115
+ ],
+ "subtitles": {
+  "offset": "0x35a131010",
+  "size": 3168,
+  "crc32": "3b34510e",
+  "edits": "subtitles.txt"
+ },
+ "line_gains": [
+  [
+   41.55,
+   42.6,
+   6.0
+  ]
+ ]
+}
