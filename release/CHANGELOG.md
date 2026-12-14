@@ -22,8 +22,8 @@ First public release. The opening of the first in-engine cutscene now plays in F
 ### Known issues
 
 - The rest of the first cutscene plays in English until it is recorded.
-- Tested in game on VODKA. LarpCity, its forks and MiniXS use the same mod loader and should work; reports are welcome.
+- Tested in game on VODKA and LarpCity. The larp forks and MiniXS use the same mod loader and should work; reports are welcome.
 
 ### En bref
 
-Première version publique : le début de la première cinématique (0:00 à 1:48) est doublé en français par des comédiens, avec des sous-titres adaptés au doublage. Le reste de la cinématique reste en anglais en attendant les enregistrements. Testé sur VODKA ; LarpCity et MiniXS devraient fonctionner.
+Première version publique : le début de la première cinématique (0:00 à 1:48) est doublé en français par des comédiens, avec des sous-titres adaptés au doublage. Le reste de la cinématique reste en anglais en attendant les enregistrements. Testé sur VODKA et LarpCity ; les forks de larp et MiniXS devraient fonctionner.

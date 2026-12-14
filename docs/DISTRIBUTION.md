@@ -8,7 +8,7 @@ Code (DLL, installer, tools), scene files (offsets, CRCs, alignments) and docume
 
 One zip per version, built by `scripts/package_release.ps1`: the DLL, the `.ftp` patches, the installer, a README and `SHA256SUMS.txt`. Patches are never committed.
 
-The same script writes the release notes, `dist/<name>-<version>-notes.md`, to paste into the GitHub release: the version's section of `release/CHANGELOG.md` (write it before packaging), the voice cast from `CREDITS.md`, install and report instructions, and the SHA-256 of the zip and of every file in it. The release title is printed at the end.
+The same script writes the release notes, `dist/<name>-<version>-notes.md`, to paste into the GitHub release: the version's section of `release/CHANGELOG.md` (write it before packaging), the voice cast from `CREDITS.md`, install and report instructions, and the SHA-256 of the zip and of every file in it. The release title is printed at the end. To fix the notes of a release already published, edit the changelog and run the script with `-NotesOnly`: it rewrites the notes without rebuilding the zip, so the published checksum stays valid.
 
 A patch holds:
 

@@ -5,35 +5,41 @@
 #     mods\<Name>\*.ftp
 # and the release notes <Name>-<version>-notes.md (release\NOTES.md filled with the release\CHANGELOG.md
 # section of that version, the voice cast from CREDITS.md and the checksums).
-#   powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.0 [-Dist dir]
-param([Parameter(Mandatory = $true)][string]$Version, [string]$Name = 'french-touch', [string]$Dist = '')
+#   powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.0 [-Dist dir] [-NotesOnly]
+# -NotesOnly rewrites the notes of an already built (and published) zip, without touching it.
+param([Parameter(Mandatory = $true)][string]$Version, [string]$Name = 'french-touch', [string]$Dist = '', [switch]$NotesOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = if ($Dist) { $Dist } else { Join-Path $root 'dist' }
 $dll = Join-Path $dist "$Name.dll"
-$patches = Get-ChildItem (Join-Path $dist 'patches') -Filter *.ftp -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.LOCAL.ftp' }
-if (-not (Test-Path $dll)) { throw 'no DLL: run dll\build.ps1 first' }
-if (-not $patches) { throw 'no patch in dist\patches: run tools\build_scene.py first' }
-
 $stage = Join-Path $dist "release\$Name-$Version"
-if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-New-Item -ItemType Directory -Force (Join-Path $stage "mods\$Name") | Out-Null
-Copy-Item $dll (Join-Path $stage 'mods')
-$patches | ForEach-Object { Copy-Item $_.FullName (Join-Path $stage "mods\$Name") }
-foreach ($f in 'install.ps1', 'install.cmd', 'uninstall.cmd') { Copy-Item (Join-Path $root "installer\$f") $stage }
-(Get-Content (Join-Path $root 'release\README.txt') -Raw -Encoding UTF8).Replace('{VERSION}', $Version).Replace('{NAME}', $Name) |
-    Out-File (Join-Path $stage 'README.txt') -Encoding utf8
+$zip = Join-Path $dist "$Name-$Version.zip"
+if ($NotesOnly) {
+    if (-not (Test-Path $zip) -or -not (Test-Path (Join-Path $stage 'SHA256SUMS.txt'))) { throw "no built $Name-$Version.zip to write notes for" }
+    $sums = Get-Content (Join-Path $stage 'SHA256SUMS.txt')
+} else {
+    $patches = Get-ChildItem (Join-Path $dist 'patches') -Filter *.ftp -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.LOCAL.ftp' }
+    if (-not (Test-Path $dll)) { throw 'no DLL: run dll\build.ps1 first' }
+    if (-not $patches) { throw 'no patch in dist\patches: run tools\build_scene.py first' }
 
-$sums = Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -ne 'README.txt' } | ForEach-Object {
-    '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($stage.Length + 1)
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    New-Item -ItemType Directory -Force (Join-Path $stage "mods\$Name") | Out-Null
+    Copy-Item $dll (Join-Path $stage 'mods')
+    $patches | ForEach-Object { Copy-Item $_.FullName (Join-Path $stage "mods\$Name") }
+    foreach ($f in 'install.ps1', 'install.cmd', 'uninstall.cmd') { Copy-Item (Join-Path $root "installer\$f") $stage }
+    (Get-Content (Join-Path $root 'release\README.txt') -Raw -Encoding UTF8).Replace('{VERSION}', $Version).Replace('{NAME}', $Name) |
+        Out-File (Join-Path $stage 'README.txt') -Encoding utf8
+
+    $sums = Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -ne 'README.txt' } | ForEach-Object {
+        '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($stage.Length + 1)
 }
 $sums | Out-File (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
 
-$zip = Join-Path $dist "$Name-$Version.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 Write-Host "archive: $zip"
 $sums | ForEach-Object { Write-Host "  $_" }
+}
 
 $log = Get-Content (Join-Path $root 'release\CHANGELOG.md') -Raw -Encoding UTF8
 $m = [regex]::Match($log, "(?ms)^## $([regex]::Escape($Version)) - ([^\r\n]+)\r?\n(.*?)(?=^## |\z)")

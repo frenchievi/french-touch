@@ -26,11 +26,11 @@ Scenes that are not dubbed yet play in English as usual.
 | Runner | Mods folder | Tested in game |
 |---|---|---|
 | [VODKA](https://github.com/skuza-oss/vodka) | `mods\` next to `vodka.exe` | Yes |
-| LarpCity | `mods\` in the `Larp` folder (next to `bin\`) | Not yet |
+| LarpCity | `mods\` in the `Larp` folder (next to `bin\`) | Yes |
 | larp forks such as larp-amd | same layout as LarpCity | Not yet |
 | [MiniXS](https://github.com/Androtim/MiniXS) | `mods\` next to `MiniXS.exe` | Not yet |
 
-All of these use the same native loader, which comes from LarpCity. Reports for the untested ones are welcome.
+All of these use the same native loader, which comes from LarpCity, so the forks and MiniXS should work too. Reports for the untested ones are welcome.
 
 ## Install
 
