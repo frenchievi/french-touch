@@ -25,5 +25,5 @@ Recordings belong to their performers. Before each release:
 
 ## Before the first public push
 
-- Keep the project clearly unofficial: no game logo, brand art or screenshots in the repository.
+- Keep the project clearly unofficial: no game logo or brand art in the repository. The only game image is the blurred cutscene frame behind `assets/banner.png`, the project banner (also used on PortWatch).
 - Check that no ignored file slipped in: `git status --ignored` before the first commit.
