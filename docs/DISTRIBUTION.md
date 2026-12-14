@@ -8,9 +8,9 @@ Code (DLL, installer, tools), scene files (offsets, CRCs, alignments) and docume
 
 One zip per version, built by `scripts/package_release.ps1`: the DLL, the `.ftp` patches, the installer and a README. Patches are never committed.
 
-The checksums are not in the zip: a modified zip could carry modified checksums. The script writes them to `dist/<name>-<version>-SHA256SUMS.txt` (the zip, then every file in it), to attach to the release next to the zip, and also prints them at the bottom of the release notes.
+The checksums are not in the zip: a modified zip could carry modified checksums. The script writes them to `dist/<name>-<version>-SHA256SUMS.txt` (the zip, then every file in it), to attach to the release next to the zip.
 
-The same script writes the release notes, `dist/<name>-<version>-notes.md`, to paste into the GitHub release: the version's section of `release/CHANGELOG.md` (write it before packaging), the voice cast from `CREDITS.md`, install and report instructions, and the SHA-256 of the zip and of every file in it. The release title is printed at the end. To fix the notes of a release already published, edit the changelog and run the script with `-NotesOnly`: it rewrites the notes and the checksum file without rebuilding the zip, so the published checksums stay valid.
+The same script writes the release notes, `dist/<name>-<version>-notes.md`, to paste into the GitHub release: the version's section of `release/CHANGELOG.md` (write it before packaging), install and report instructions, and the SHA-256 of the zip and of the checksum file. The notes do not list the voice cast (it is in `CREDITS.md`, linked from the notes) nor the checksum of every file (they are in the checksum file). The release title is printed at the end. To fix the notes of a release already published, edit the changelog and run the script with `-NotesOnly`: it rewrites the notes and the checksum file without rebuilding the zip, so the published checksums stay valid.
 
 Assets of a release: the zip and the checksum file.
 

@@ -6,7 +6,7 @@
 #   <Name>-<version>-SHA256SUMS.txt    checksums of the zip and of every file in it; a release asset of its
 #                                      own, kept out of the zip so that it cannot be altered along with it
 #   <Name>-<version>-notes.md          release text: release\NOTES.md filled with the release\CHANGELOG.md
-#                                      section of that version, the voice cast from CREDITS.md and the checksums
+#                                      section of that version and the checksums of the zip and of the checksum file
 #   powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version 0.2.1 [-Dist dir] [-NotesOnly]
 # -NotesOnly rewrites the notes and checksums of an already built (and published) zip, without touching it.
 param([Parameter(Mandatory = $true)][string]$Version, [string]$Name = 'french-touch', [string]$Dist = '', [switch]$NotesOnly)
@@ -50,11 +50,9 @@ $log = Get-Content (Join-Path $root 'release\CHANGELOG.md') -Raw -Encoding UTF8
 $m = [regex]::Match($log, "(?ms)^## $([regex]::Escape($Version)) - ([^\r\n]+)\r?\n(.*?)(?=^## |\z)")
 if (-not $m.Success) { throw "no '## $Version - <title>' section in release\CHANGELOG.md" }
 $title = "French Touch $Version - $($m.Groups[1].Value.Trim())"
-$credits = Get-Content (Join-Path $root 'CREDITS.md') -Raw -Encoding UTF8
-$cast = [regex]::Match($credits, '(?ms)^## Voice cast\r?\n(.*?)(?=^## |\z)').Groups[1].Value.Trim()
 $notes = (Get-Content (Join-Path $root 'release\NOTES.md') -Raw -Encoding UTF8).
-    Replace('{CHANGES}', "# $title`n`n" + $m.Groups[2].Value.Trim()).Replace('{CAST}', "Voice cast:`n`n$cast").
-    Replace('{CHECKSUMS}', ($all -join "`n")).Replace('{VERSION}', $Version).Replace('{NAME}', $Name)
+    Replace('{CHANGES}', "# $title`n`n" + $m.Groups[2].Value.Trim()).
+    Replace('{CHECKSUMS}', "$($all[0])`n$((Get-FileHash $sumsFile -Algorithm SHA256).Hash.ToLower())  $(Split-Path -Leaf $sumsFile)").Replace('{VERSION}', $Version).Replace('{NAME}', $Name)
 $out = Join-Path $dist "$Name-$Version-notes.md"
 [IO.File]::WriteAllText($out, $notes.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
 Write-Host "release title: $title"
