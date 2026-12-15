@@ -2,6 +2,26 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.5.0 - Cleaner sound
+
+Same scenes and subtitles as 0.4.0, with their sound redone. What each release contains: `docs/CONTENT.md`.
+
+### What's new
+
+- The reverb of the French voice keeps the sound effects and ambience the game plays on the same tracks. In 0.4.0 most of them were lost along with the English echo, above all in the scene with the gun.
+- No more loud burst about two minutes into the first cutscene.
+- For contributors and forks: the tools check each scene's sound when they build it, align recordings on their own (quiet takes included), and `tools/find_bank.py` finds which part of the game a recording goes with, without an in-game capture.
+
+### Known issues
+
+- The robbery between the two parts of the interview, and the start of the boat conversation, stay in English: they are not recorded yet.
+- Tested in game on VODKA. On LarpCity and MiniXS, reports are welcome.
+- The larp forks (such as larp-amd) use the same mod loader and should work, but are not tested yet.
+
+### En bref
+
+Mêmes scènes et mêmes sous-titres que la 0.4.0, avec un son refait. La réverbération de la voix française garde les bruitages et l'ambiance que le jeu joue sur les mêmes pistes ; en 0.4.0, une bonne partie disparaissait avec l'écho anglais, surtout dans la scène du pistolet. Le pic de volume vers deux minutes dans la première cinématique a disparu.
+
 ## 0.4.0 - The parole interview and the fishing trip
 
 Three more scenes of chapter 1 are dubbed, with their subtitles. What each release contains: `docs/CONTENT.md`.

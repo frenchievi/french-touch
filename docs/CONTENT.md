@@ -4,6 +4,7 @@ The dub is added scene by scene, in story order. Scenes that are not dubbed yet 
 
 | Release | Dubbed | Subtitles |
 |---|---|---|
+| 0.5.0 | Same as 0.4.0, with cleaner sound | Same as 0.4.0 |
 | 0.4.0 | First in-engine cutscene, whole; the parole interview, before and after the robbery (the robbery stays in English); in the fishing mission, the end of the boat conversation and the scene with the gun | French, adapted to the dub |
 | 0.3.0 | First in-engine cutscene, 0:00 to 3:49 (all of its dialogue but one short line) | French, adapted to the dub |
 | 0.2.1 | Same as 0.2.0 | Same as 0.2.0 |

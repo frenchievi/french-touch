@@ -6,8 +6,10 @@ No game file is modified: the mod changes the audio and subtitles while the game
 Scenes that are not dubbed yet stay in English.
 
 Dubbed in this version:
-  - first in-engine cutscene, first part (about 1 min 50 s), with French subtitles
-    matching the dub
+  - first in-engine cutscene, whole
+  - the parole interview, before and after the robbery
+  - in the fishing mission, the end of the boat conversation and the scene with the gun
+  all with French subtitles matching the dub
 
 Game version: Xbox Series build v1.0.2.1, run on PC with a runner that loads native
 mods (VODKA, LarpCity and its forks, MiniXS). On any other game version the mod turns
