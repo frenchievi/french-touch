@@ -31,6 +31,18 @@ python -I tools\analyse_capture.py <log> <copy of audio.rpf> out\index [from_ms]
 
 A cutscene bank shows as one header read followed by 524288-byte block reads during the scene. In another archive, look for `ADAT` at the first read offset.
 
+## Without a capture (find_bank)
+
+When the recording is a take mixed over the game's sound (music, effects), the bank can be found from the recording alone:
+
+```powershell
+python -I tools\index_audio.py <game folder>\pack\story000\story000.rpf out\index_story000
+python -I tools\index_streamed.py <game folder>\pack\story000\story000.rpf out\index_story000
+python -I tools\find_bank.py <recording> --game "<game folder>" --rpf pack/story000/story000.rpf --index out\index_story000
+```
+
+The first two lines index the archive once (read only). `find_bank.py` matches the recording's accompaniment against every streamed bank, about 15 to 25 minutes for story000, and prints the best banks with the `bank_offset`, `bank_size` and `bank_crc32` to put in `scene.json`. On the six chapter-1 recordings the right bank comes first every time. When it does not stand out clearly (the second parole interview, a quiet room with no music track, comes first by a hair: 11.8 against 11.2), it prints a short list: align the recording on each, or capture. It cannot find a single short line or a voice-only recording: there is no game sound to match.
+
 ## Which native starts a line (natspy)
 
 `devtools/natspy/natspy.c` is a DLL that hooks the script VM's native call site (`image+0x3de7503`, found by the Deezer Radio mod) and logs the natives the mission scripts call. It runs next to the mod DLL.

@@ -32,6 +32,7 @@ Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.
 
 - A scene's tracks have roles in `scene.json`: voice, echo (reverb of the voice), music, sfx, audio_description. Only the voice and echo tracks are rebuilt.
 - `place_dub.py` puts the French voice on the voice track; `echo_transfer.py` rebuilds the echo tracks. By default (`"echo": "replace"`) the echo tracks are split with Demucs: the English voice's echo is swapped for the French one's and the effects they carry stay. `"match_tone": true` is set by hand, only when the echo rings in game: brightness alone does not tell (the boat take is as bright as the gun scene and is fine without it).
+- `find_bank.py` finds a recording's bank from its accompaniment, without a capture (docs/CAPTURE.md); it reads the whole archive, so it is slow (15 to 25 minutes). Run long tests like this one in parallel, each with its own output.
 - Recordings are matched to the game by their music and effects (`align_dub.py`, `refine_cuts.py`). Shipped `segments_*.json` files skip that step; to test an alignment change, build a copy of a scene without its `segments` keys and compare the patch with the shipped one (it should be identical). A future voice-only recording (no music or effects) cannot be aligned this way.
 
 ## Checking a change
