@@ -7,6 +7,7 @@ import json, subprocess, sys
 import numpy as np
 
 SR = 48000
+MIN_PEAK = 5.0
 
 
 def load(path, sr=SR):
@@ -26,20 +27,30 @@ def segments(rows, tol=0.05):
     return [s for s in segs if s['n'] >= 3]
 
 
-def refine_offset(rec, ref, a, b, off, span=0.010):
-    """Exact offset (s) over recording span [a, b], searched within +-span around off."""
-    b = min(b, a + 10.0)
-    x = rec[int(a * SR):int(b * SR)]
-    k0 = int(round(off * SR))
-    best, bk = -1e18, k0
-    for k in range(k0 - int(span * SR), k0 + int(span * SR) + 1):
-        y = ref[int(a * SR) + k:int(a * SR) + k + len(x)]
-        if len(y) < len(x):
-            continue
-        c = float(np.dot(x, y)) / (np.linalg.norm(y) + 1e-12)
-        if c > best:
-            best, bk = c, k
-    return bk / SR
+def chunk_offset(rec, ref, a, b, off, span):
+    k0, S = int(round(off * SR)), int(span * SR)
+    i, j = int(a * SR), min(int(b * SR), len(rec), len(ref) - k0 - S)
+    lo = max(i + k0 - S, 0)
+    i = lo - k0 + S
+    if j - i < SR:
+        return None
+    x, y = rec[i:j], ref[lo:j + k0 + S]
+    n = 1 << (len(y) + len(x)).bit_length()
+    R = np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n))
+    # phase-weighted cross-correlation: a sharp peak even when low-frequency rumble dominates
+    c = np.fft.irfft(R / np.maximum(np.abs(R), 1e-20) ** 0.7, n)[:2 * S + 1]
+    m = int(np.argmax(c))
+    return (lo - i + m) / SR, float((c[m] - np.median(c)) / (np.std(c) + 1e-20))
+
+
+def refine_offset(rec, ref, a, b, off, span=0.030, chunk=6.0):
+    """Exact offset (s) over recording span [a, b], searched within +-span around off: the median of the offsets
+    found on chunk-second pieces with a clear peak (MIN_PEAK standard deviations), so a piece with nothing to match
+or fooled by a repeating sound (an engine) does not count."""
+    found = [chunk_offset(rec, ref, t, min(t + chunk, b), off, span) for t in np.arange(a, max(b - chunk / 2, a + 1e-9), chunk)]
+    found = [f for f in found if f is not None]
+    clear = [o for o, p in found if p >= MIN_PEAK] or [o for o, p in found]
+    return float(np.median(clear)) if clear else off
 
 
 def cut_point(rec, ref, lo, hi, offA, offB, win=0.25):
@@ -51,7 +62,9 @@ def cut_point(rec, ref, lo, hi, offA, offB, win=0.25):
         x = rec[s:s + w]
 
         def score(k):
-            y = ref[s + k:s + k + w]
+            y = ref[max(s + k, 0):s + k + w]
+            if len(y) < w:      # this offset points outside the game audio
+                return -1.0
             return float(np.dot(x, y)) / (np.linalg.norm(x) * np.linalg.norm(y) + 1e-12)
         ts.append(s / SR)
         diff.append(score(kB) - score(kA))
