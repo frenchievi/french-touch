@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+Notes for AI coding agents working on this repository. Human docs: [README.md](README.md) and [docs/](docs/).
+
+French Touch is a dub mod: a DLL (`dll/`) loaded by a runner rewrites, on the fly, the audio banks and subtitle lookups of the scenes we dub. Python tools (`tools/`) turn a recording into a patch (`.ftp`) and subtitles (`.ftt`), one scene at a time (`scenes/<id>/scene.json`).
+
+## Hard rules
+
+- The game folder is read-only. Never write, move or rename anything in it; copy a file out before analysing it.
+- Never commit game data or audio: banks, archives, extracted tracks, recordings, separations (see `.gitignore`). Patches ship as release assets only.
+- The official subtitle text stays local, outside the repo. Only our own French lines go in `scenes/<id>/subtitles.txt`.
+- No synthetic or cloned voices of the original actors, and no synthetic reverb: the echo of the French voice is computed from the game's own reverb tracks.
+- Everything in the repo is in English (code, comments, logs, docs), except the French install section of the README. Comments are sparse.
+- No personal data in the repo.
+- This is the reference French dub: external contributions are fixes only. Keep the code language-neutral and simple (see [docs/FORKING.md](docs/FORKING.md)).
+- Do not commit or push unless asked.
+
+## Commands
+
+```powershell
+python -I tools\build_scene.py scenes\<id>\scene.json --game "<game folder>" --work work --dist dist
+python -I tools\check_audio.py scenes\<id>\scene.json --work work
+powershell -ExecutionPolicy Bypass -File dll\build.ps1 -Test -Scene <id> -Work work
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -Version <x.y.z>
+```
+
+Use a Python that has Demucs installed (`requirements.txt`), usually a venv. `build_scene.py` skips a step when its output already exists in `<work>/<id>/`: delete `dub/t<k>_dub.wav` to redo the echo of track k, `dub/t0_dub.wav` to redo the placement. Bank rebuild and patch writing always run.
+
+## Pipeline
+
+Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.md](docs/FORMATS.md); how to find a scene's bank in [docs/CAPTURE.md](docs/CAPTURE.md); subtitles in [docs/SUBTITLES.md](docs/SUBTITLES.md).
+
+- A scene's tracks have roles in `scene.json`: voice, echo (reverb of the voice), music, sfx, audio_description. Only the voice and echo tracks are rebuilt.
+- `place_dub.py` puts the French voice on the voice track; `echo_transfer.py` rebuilds the echo tracks. With `"echo": "replace"` the echo tracks are split with Demucs so the effects they carry stay.
+- Recordings are matched to the game by their music and effects (`align_dub.py`, `refine_cuts.py`). Shipped `segments_*.json` files skip that step.
+
+## Checking a change
+
+- The five chapter-1 scenes are the regression set: a tool change must keep all of them right.
+- Judge audio on the full mix of all tracks (audio description excluded), never on one track alone.
+- `check_audio.py` (also step 9 of `build_scene.py`) flags loud bursts, level drift on the echo tracks and lost effects. It only reports. A warning is a spot to listen to, not a reason to retune: a scene validated in game is the reference, and processing changes must not make any of the five scenes worse.
+- `dll\build.ps1 -Test -Scene <id>` replays the game's reads through the DLL offline; it must report no FAIL.
+- The final check is in game, done by a person.
+
+## Releases
+
+`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release.
+
+Keep this file up to date when a rule, command or tool changes.

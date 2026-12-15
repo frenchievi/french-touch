@@ -30,7 +30,8 @@ Working files go to `work/<id>/` and the patches to `dist/patches/`, as `<id>-au
 | 6 | Replace the English reverb with the dub's | `echo_transfer.py` | `dub/t1_dub.wav`, `dub/t5_dub.wav` |
 | 7 | Re-encode with the original page layout, rebuild the bank at the same size, write the patch ([why](FORMATS.md#multi-track-streamed-bank-chunk-0x48)) | `rebuild_streamed.py` | `bank_dub.awc`, `dist/patches/<id>-audio-*.ftp` |
 | 8 | Decode like the game and compare with the target | `verify_bank.py` | report |
-| 9 | Subtitles, if the scene has a `subtitles` entry ([SUBTITLES.md](SUBTITLES.md)) | `build_scene.py` | `dist/patches/<id>-text.ftt` |
+| 9 | Compare the rebuilt tracks with the game's: bursts, echo level, lost effects (reports only) | `check_audio.py` | warnings |
+| 10 | Subtitles, if the scene has a `subtitles` entry ([SUBTITLES.md](SUBTITLES.md)) | `build_scene.py` | `dist/patches/<id>-text.ftt` |
 
 ### Notes
 

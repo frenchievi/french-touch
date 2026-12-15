@@ -12,7 +12,8 @@ Steps (each one is skipped when its output already exists in the work folder):
   6. carry the new voice into the echo tracks    echo_transfer.py
   7. rebuild the bank and write the patch        rebuild_streamed.py
   8. decode and compare                          verify_bank.py
-  9. subtitles, if the scene has a "subtitles" entry: <id>-text.ftt, served by the DLL in place of the game's lines
+  9. audio check against the game tracks         check_audio.py (reports only, changes nothing)
+ 10. subtitles, if the scene has a "subtitles" entry: <id>-text.ftt, served by the DLL in place of the game's lines
 Outputs: <work>/<id>/ (working files, never published), <dist>/patches/<id>-audio-<archive>-<offset>.ftp
 and <dist>/patches/<id>-text.ftt
 
@@ -166,12 +167,19 @@ def main():
     verify_bank.main(os.path.join(W, 'bank_dub.awc'), {**repl, **{k: T(k) for k in tr['music'] + tr['sfx']}})
     print(f'\npatch ready: {ftp}')
 
+    step('9. audio check')
+    import check_audio
+    warns = check_audio.scene_check(sc, W, sep)
+    check_audio.report(sc['id'], warns)
+
     st = sc.get('subtitles')
     if st:
-        step('9. subtitles')
+        step('10. subtitles')
         out = os.path.join(patches, text_name(sc['id']))
         n = write_texts(os.path.join(scene_dir, st['edits']), out, sc['id'])
         print(f'{n} lines: {out}')
+    if warns:
+        print(f'\n{len(warns)} audio warning(s), see step 9: listen to those spots before installing')
 
 if __name__ == '__main__':
     main()
