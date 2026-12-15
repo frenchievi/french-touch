@@ -31,7 +31,7 @@ Use a Python that has Demucs installed (`requirements.txt`), usually a venv. `bu
 Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.md](docs/FORMATS.md); how to find a scene's bank in [docs/CAPTURE.md](docs/CAPTURE.md); subtitles in [docs/SUBTITLES.md](docs/SUBTITLES.md).
 
 - A scene's tracks have roles in `scene.json`: voice, echo (reverb of the voice), music, sfx, audio_description. Only the voice and echo tracks are rebuilt.
-- `place_dub.py` puts the French voice on the voice track; `echo_transfer.py` rebuilds the echo tracks. With `"echo": "replace"` the echo tracks are split with Demucs so the effects they carry stay.
+- `place_dub.py` puts the French voice on the voice track; `echo_transfer.py` rebuilds the echo tracks. By default (`"echo": "replace"`) the echo tracks are split with Demucs: the English voice's echo is swapped for the French one's and the effects they carry stay. `"match_tone": true` is set by hand, only when the echo rings in game: brightness alone does not tell (the boat take is as bright as the gun scene and is fine without it).
 - Recordings are matched to the game by their music and effects (`align_dub.py`, `refine_cuts.py`). Shipped `segments_*.json` files skip that step; to test an alignment change, build a copy of a scene without its `segments` keys and compare the patch with the shipped one (it should be identical). A future voice-only recording (no music or effects) cannot be aligned this way.
 
 ## Checking a change

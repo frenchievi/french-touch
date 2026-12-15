@@ -16,6 +16,7 @@
  "dubs": [
   {"file": "input/ch01-m01/boat1.mp3", "segments": "segments_boat1.json"}
  ],
+ "echo": "add",
  "preview": [70, 146],
  "subtitles": {
   "edits": "subtitles.txt"

@@ -5,7 +5,7 @@
 Checks, on each replaced track (the voice and the echo tracks):
   burst    a 100 ms window louder than the loudest window of the game track, by more than BURST_DB
   level    over the dubbed span, in blocks of BLOCK_S seconds: an echo track off the game level by more than LEVEL_DB
-  effects  with "echo": "replace", the share of the echo track's non-voice part (Demucs) still in the output,
+  effects  in "echo": "replace" mode (the default), the share of the echo track's non-voice part (Demucs) still in the output,
            outside EFFECTS_RANGE: effects carried by the echo track were lost or doubled
   clip     a sample peak above CLIP_DBFS
 and on the mix of all tracks but the audio description, the same burst check.
@@ -107,7 +107,7 @@ def scene_check(sc, w, sep, dub='dub'):
         p = os.path.join(w, dub, f't{k}_dub.wav')
         return p if os.path.exists(p) else os.path.join(w, 'dub', f't{k}_dub.wav')
     tv = None
-    if sc.get('echo') == 'replace':
+    if sc.get('echo', 'replace') == 'replace':
         tv = {k: os.path.join(sep, 'htdemucs', os.path.splitext(os.path.basename(T(k)))[0], 'vocals.wav')
               for k in tr['echo']}
     extra = [T(k) for k in tr['music'] + tr['sfx']]

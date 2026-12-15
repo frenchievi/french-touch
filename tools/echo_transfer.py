@@ -5,7 +5,7 @@ Model: a time-varying convolutive transfer function (CTF) from t0 to the track,
 then new_track = track + ISTFT(sum_l H(f, l) D(f, m - l)), with D = STFT(new_t0 - t0).
 Where the original track is digitally silent the game muted the echo, so none is added there.
 
-With replace=True (scene option "echo": "replace"), the English voice is taken out of the echo track instead of
+With replace=True (the default of build_scene.py; a scene can set "echo": "add" for the mode above), the English voice is taken out of the echo track instead of
 being predicted: over the dubbed span
     new_track = track - track_voice + ISTFT(sum_l H(f, l) V(f, m - l))
 with track_voice the Demucs voice of the echo track and V = STFT(new voice alone, below 120 Hz cut: the echo of a

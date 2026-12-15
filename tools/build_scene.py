@@ -5,8 +5,8 @@
 Steps (each one is skipped when its output already exists in the work folder):
   1. read the bank from the game archive (read-only, CRC32 checked)
   2. sample-exact decode of every track          streamed_exact.py
-  3. Demucs voice separation of the game voice track and of each dub recording (and of the echo tracks, with
-     "echo": "replace")
+  3. Demucs voice separation of the game voice track and of each dub recording (and of the echo tracks, unless
+     the scene sets "echo": "add")
   4. align each recording to the game            align_dub.py + refine_cuts.py (skipped if the scene ships its segments)
   5. place the dub on the voice track            place_dub.py
   6. carry the new voice into the echo tracks    echo_transfer.py
@@ -145,7 +145,7 @@ def main():
     step('6. echo')
     import echo_transfer
     repl = {tr['voice']: voice_dub}
-    replace = sc.get('echo') == 'replace'
+    replace = sc.get('echo', 'replace') == 'replace'
     for k in tr['echo']:
         out = os.path.join(dub, f't{k}_dub.wav')
         if not os.path.exists(out):
