@@ -10,7 +10,8 @@ is how far that sum's peak stands above its noise (robust z). Banks are decoded 
 
 The index is streamed.csv, made by index_audio.py then index_streamed.py on the archive. A run reads every streamed
 bank: about 15 to 25 minutes for story000. On the six chapter-1 recordings the right bank comes first, from barely
-(a quiet room with no music track) to 9 times above the next one; under MARGIN the result is only a short list, to check by aligning the recording on each.
+(a quiet room with no music track) to 9 times above the next one; under MARGIN the result is only a short list, to
+check by aligning the recording on each.
 
 It needs the game's sound under the voices, over at least about 20 s: a single short line, or a voice-only file,
 cannot be found this way.
