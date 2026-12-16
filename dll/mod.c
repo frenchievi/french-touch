@@ -9,6 +9,10 @@
  * data: the ops are applied to the player's own archive data as it is read, only if the original
  * and the result match their CRC; otherwise the patch is disabled. Any number of patches.
  *
+ * A patch can also move an entry of an archive (FTPATCH2), to give it a new size: the entry is served
+ * past the end of the archive file, which is reported that much bigger (NtQueryInformationFile), and the
+ * game's index record of the entry, kept decrypted in its memory, is pointed there.
+ *
  * Hooks ntdll!NtReadFile: reads that overlap a patched range get their buffer fixed before the caller
  * sees it. Pending reads are waited for (event or handle) and fixed; APC completions are left alone.
  *
@@ -82,11 +86,14 @@ typedef struct { ULONGLONG w; DWORD n, src; BYTE t; const BYTE *data; } op_t;
 typedef struct {
     WCHAR name[128];          /* .ftp file name */
     int group;                /* index in groups[] (target archive) */
-    ULONGLONG off, len;
+    ULONGLONG off, len;       /* range served (a moved entry: past the end of the archive, set once moved) */
+    ULONGLONG src, src_len;   /* original range, that copy ops read from (same as off/len unless moved) */
+    ULONGLONG dir;            /* moved entry: offset of the archive that lists it */
+    int moved;
     DWORD crc_orig, crc_new, nops;
     BYTE *ops, *ops_end;      /* raw ops, inside the loaded file */
     op_t *idx;                /* parsed ops, sorted by output offset */
-    volatile LONG state;      /* 0 = not prepared yet, 1 = ready, 2 = disabled */
+    volatile LONG state;      /* 0 = not prepared yet, 1 = ready, 2 = disabled, 3 = ready, entry not moved yet */
     volatile LONG hits;
 } patch_t;
 typedef struct { WCHAR rpf[128]; HANDLE h; } group_t;   /* h: our own handle, to read original bytes */
@@ -129,7 +136,8 @@ static void load_patches(const WCHAR *dir) {
         DWORD got = (DWORD)sz.QuadPart;
         if (m) CloseHandle(m);
         CloseHandle(h);
-        if (!buf || memcmp(buf, "FTPATCH1", 8) != 0) {
+        int v2 = buf && memcmp(buf, "FTPATCH2", 8) == 0;
+        if (!buf || (!v2 && memcmp(buf, "FTPATCH1", 8) != 0)) {
             logf_("patch %ls: invalid file", fd.cFileName);
             if (buf) UnmapViewOfFile(buf);
             continue;
@@ -144,8 +152,19 @@ static void load_patches(const WCHAR *dir) {
         rpf[wn > 0 ? wn : 0] = 0;
         wcsncpy(p->name, fd.cFileName, 127);
         p->ops = buf + 38 + nl; p->ops_end = buf + got;
+        p->src = p->off; p->src_len = p->len;
+        if (v2) {                    /* moved entry: + offset of its archive, new length */
+            if (38u + nl + 16 > got) { logf_("patch %ls: invalid header", fd.cFileName); UnmapViewOfFile(buf); continue; }
+            memcpy(&p->dir, p->ops, 8); memcpy(&p->len, p->ops + 8, 8);
+            p->ops += 16;
+            if (p->src < p->dir || ((p->src - p->dir) & 15) || p->len == 0 || p->len >= (1ull << 40)) {
+                logf_("patch %ls: invalid moved entry", fd.cFileName); UnmapViewOfFile(buf); continue;
+            }
+            p->moved = 1;
+            p->off = ~0ull >> 2;     /* serves nothing until the entry is moved */
+        }
         int clash = -1;
-        for (int i = 0; i < npatches; i++)
+        for (int i = 0; i < npatches && !p->moved; i++)
             if (_wcsicmp(groups[patches[i].group].rpf, rpf) == 0 &&
                 p->off < patches[i].off + patches[i].len && patches[i].off < p->off + p->len) clash = i;
         if (clash >= 0) {
@@ -156,7 +175,10 @@ static void load_patches(const WCHAR *dir) {
         p->group = group_of(rpf);
         patches = grow(patches, npatches, sizeof *patches);
         patches[npatches++] = pt;
-        logf_("patch %ls: %ls, range 0x%llx + %llu bytes, %lu ops", pt.name, rpf, pt.off, pt.len, pt.nops);
+        if (pt.moved)
+            logf_("patch %ls: %ls, entry 0x%llx + %llu bytes moved and grown to %llu bytes, %lu ops", pt.name, rpf, pt.src, pt.src_len, pt.len, pt.nops);
+        else
+            logf_("patch %ls: %ls, range 0x%llx + %llu bytes, %lu ops", pt.name, rpf, pt.off, pt.len, pt.nops);
     } while (FindNextFileW(f, &fd));
     FindClose(f);
 }
@@ -185,11 +207,11 @@ static BOOL op_bytes(const patch_t *p, const op_t *o, DWORD k, DWORD n, BYTE *bu
     switch (o->t) {
     case 1:
         if (have_orig && o->src == o->w) return TRUE;
-        return read_at(h, p->off + o->src + k, buf, n);
+        return read_at(h, p->src + o->src + k, buf, n);
     case 2: memcpy(buf, o->data + k, n); return TRUE;
     case 3: memset(buf, 0, n); return TRUE;
     case 4:
-        if (!(have_orig && o->src == o->w) && !read_at(h, p->off + o->src + k, buf, n)) return FALSE;
+        if (!(have_orig && o->src == o->w) && !read_at(h, p->src + o->src + k, buf, n)) return FALSE;
         for (DWORD i = 0; i < n; i++) buf[i] ^= o->data[k + i];
         return TRUE;
     }
@@ -209,7 +231,7 @@ static BOOL parse_ops(patch_t *p) {
         if (o->t == 1 || o->t == 4) {
             if (q + 4 > p->ops_end) return FALSE;
             memcpy(&o->src, q, 4); q += 4;
-            if ((ULONGLONG)o->src + o->n > p->len) return FALSE;
+            if ((ULONGLONG)o->src + o->n > p->src_len) return FALSE;
         } else if (o->t != 2 && o->t != 3) return FALSE;
         if (o->t == 2 || o->t == 4) {
             if (q + o->n > p->ops_end) return FALSE;
@@ -233,9 +255,9 @@ static void prepare(patch_t *p, const WCHAR *rpf_path) {
     if (!tmp || g->h == INVALID_HANDLE_VALUE) { logf_("%ls: cannot prepare (memory or open failed)", p->name); goto done; }
     if (!parse_ops(p)) { logf_("%ls: invalid ops, patch disabled", p->name); goto done; }
     DWORD c = 0xFFFFFFFFu;
-    for (ULONGLONG a = 0; a < p->len; a += CH) {
-        DWORD n = (DWORD)min(p->len - a, CH);
-        if (!read_at(g->h, p->off + a, tmp, n)) { logf_("%ls: short read of the original", p->name); goto done; }
+    for (ULONGLONG a = 0; a < p->src_len; a += CH) {
+        DWORD n = (DWORD)min(p->src_len - a, CH);
+        if (!read_at(g->h, p->src + a, tmp, n)) { logf_("%ls: short read of the original", p->name); goto done; }
         c = crc_update(c, tmp, n);
     }
     if ((c ^ 0xFFFFFFFFu) != p->crc_orig) {
@@ -251,7 +273,7 @@ static void prepare(patch_t *p, const WCHAR *rpf_path) {
             c = crc_update(c, tmp, n);
         }
     if ((c ^ 0xFFFFFFFFu) != p->crc_new) { logf_("%ls: result CRC mismatch (%08lx): patch disabled", p->name, c ^ 0xFFFFFFFFu); goto done; }
-    result = 1;
+    result = p->moved ? 3 : 1;
     logf_("%ls: ready (original and result verified, %lu ops) for %ls", p->name, p->nops, rpf_path);
 done:
     if (tmp) VirtualFree(tmp, 0, MEM_RELEASE);
@@ -303,6 +325,176 @@ static DWORD lookup(HANDLE h) {
     return v;
 }
 
+/* ------------------------------------------------------------------ moved entries */
+#define M40 ((1ull << 40) - 1)
+#define M44 ((1ull << 44) - 1)
+static int move_group = -1;                 /* the archive that holds moved entries */
+static ULONGLONG arch_size, fake_size;      /* its real size, and the size it is reported to have */
+static SRWLOCK size_lock = SRWLOCK_INIT;
+static HANDLE scan_ev;                      /* set when the game reads an index or an entry's original place */
+static volatile LONG want_full, n_stale;
+static BYTE *scan_buf;
+static void *own_stack;
+
+/* Moved entries go past the end of the archive file, at 1 MiB steps; it is reported that much bigger. Both
+   follow from its real size alone, so whoever asks first (the game, the runner or the mover) sets them. */
+static void set_sizes(ULONGLONG real) {
+    AcquireSRWLockExclusive(&size_lock);
+    if (!arch_size) {
+        ULONGLONG at = (real + (2u << 20)) & ~((1ull << 20) - 1);
+        for (int k = 0; k < npatches; k++) {
+            patch_t *p = &patches[k];
+            if (!p->moved || p->group != move_group) continue;
+            p->off = at;
+            at = (at + p->len + (2u << 20)) & ~((1ull << 20) - 1);
+        }
+        fake_size = at;
+        arch_size = real;
+        logf_("archive is 0x%llx bytes, reported as 0x%llx for the moved entries", real, fake_size);
+    }
+    ReleaseSRWLockExclusive(&size_lock);
+}
+
+/* Size queries on that archive: standard (5), all (18), network open (34), stat (68) and stat lx (70)
+   information all hold AllocationSize then EndOfFile. A too small buffer for class 18 (the name does not
+   fit) still gets its fixed part. */
+static NtQueryInformationFile_t orig_query;
+static volatile LONG n_size_reports;
+
+static NTSTATUS NTAPI hook_query(HANDLE h, PIO_STATUS_BLOCK iosb, PVOID info, ULONG len, ULONG cls) {
+    NTSTATUS st = orig_query(h, iosb, info, len, cls);
+    if ((st < 0 && st != (NTSTATUS)0x80000005L) || !(cls == 5 || cls == 18 || cls == 34 || cls == 68 || cls == 70)) return st;
+    ULONG at = cls == 5 ? 0 : cls == 34 ? 32 : 40;
+    if (len < at + 16 || TlsGetValue(tls_guard)) return st;
+    TlsSetValue(tls_guard, (LPVOID)1);
+    if ((int)(lookup(h) & ~KNOWN) - 1 == move_group) {
+        LARGE_INTEGER *alloc = (LARGE_INTEGER *)((BYTE *)info + at), *eof = alloc + 1;
+        if (!arch_size) set_sizes((ULONGLONG)eof->QuadPart);
+        if ((ULONGLONG)eof->QuadPart == arch_size) {
+            eof->QuadPart = (LONGLONG)fake_size;
+            if ((ULONGLONG)alloc->QuadPart < fake_size) alloc->QuadPart = (LONGLONG)fake_size;
+            if (InterlockedIncrement(&n_size_reports) <= 5) logf_("archive size reported as 0x%llx (query class %lu)", fake_size, cls);
+        }
+    }
+    TlsSetValue(tls_guard, NULL);
+    return st;
+}
+
+/* Called by hook_read on the archive with moved entries. */
+static void watch_read(LONGLONG pos, ULONG length) {
+    for (int k = 0; k < npatches; k++) {
+        patch_t *p = &patches[k];
+        if (!p->moved || p->group != move_group) continue;
+        if (p->state == 3 && (ULONGLONG)pos <= p->dir && p->dir < (ULONGLONG)pos + length)
+            SetEvent(scan_ev);                  /* the index that lists it is being read */
+        if (p->state == 1 && (ULONGLONG)pos < p->src + p->src_len && (ULONGLONG)pos + length > p->src) {
+            if (InterlockedIncrement(&n_stale) <= 20)
+                logf_("%ls: the game read the entry's original place (+0x%llx, %lu bytes): a copy of its index record was not moved",
+                      p->name, (ULONGLONG)pos - p->src, length);
+            InterlockedExchange(&want_full, 1);
+            SetEvent(scan_ev);
+        }
+    }
+}
+
+/* Every 8-byte aligned position of the read-write private memory, in regions of at least min_region bytes,
+   until every moved entry has a record moved (stop_when_done). Read through ReadProcessMemory, so memory
+   freed meanwhile only fails a read. */
+static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved) {
+    const SIZE_T CH = 256u << 10;
+    ULONGLONG bytes = 0, want[16];
+    int ids[16], nm = 0;
+    for (int k = 0; k < npatches && nm < 16; k++)
+        if (patches[k].moved && (patches[k].state == 1 || patches[k].state == 3)) {
+            ids[nm] = k; want[nm++] = (patches[k].src - patches[k].dir) >> 4;
+        }
+    MEMORY_BASIC_INFORMATION mi;
+    for (BYTE *r = NULL; nm && VirtualQuery(r, &mi, sizeof mi) == sizeof mi; r = (BYTE *)mi.BaseAddress + mi.RegionSize) {
+        if (mi.State != MEM_COMMIT || mi.Type != MEM_PRIVATE || mi.Protect != PAGE_READWRITE || mi.RegionSize < min_region) continue;
+        if ((BYTE *)mi.AllocationBase == scan_buf || mi.AllocationBase == own_stack) continue;
+        BYTE *base = (BYTE *)mi.BaseAddress, *end = base + mi.RegionSize;
+        for (BYTE *a = base; a < end; a += CH) {
+            SIZE_T n = (SIZE_T)min((ULONGLONG)(end - a), (ULONGLONG)CH + 16), got = 0;
+            bytes += min(n, CH);
+            if (!ReadProcessMemory(GetCurrentProcess(), a, scan_buf, n, &got) || got < 24) continue;
+            SIZE_T last = got > CH ? CH : got;
+            for (SIZE_T i = 0; i < last && i + 24 <= got; i += 8) {
+                ULONGLONG r0 = *(ULONGLONG *)(scan_buf + i) & M40;
+                for (int j = 0; j < nm; j++) {
+                    if (r0 != want[j]) continue;
+                    patch_t *p = &patches[ids[j]];
+                    ULONGLONG rec[3]; memcpy(rec, scan_buf + i, 24);
+                    if ((rec[1] & M40) != (p->src_len + 15) >> 4 || (rec[2] & M44) != p->src_len) continue;
+                    ULONGLONG w[3] = { (rec[0] & ~M40) | ((p->off - p->dir) >> 4), (rec[1] & ~M40) | ((p->len + 15) >> 4),
+                                       (rec[2] & ~M44) | p->len };
+                    ULONGLONG cur[3]; SIZE_T g = 0;
+                    if (ReadProcessMemory(GetCurrentProcess(), a + i, cur, 24, &g) && g == 24 && memcmp(cur, rec, 24) == 0 &&
+                        WriteProcessMemory(GetCurrentProcess(), a + i, w, 24, &g) && g == 24) {
+                        InterlockedExchange(&p->state, 1);
+                        (*moved)++;
+                        logf_("%ls: index record at %p moved to 0x%llx, %llu bytes", p->name, a + i, p->off, p->len);
+                    }
+                    SecureZeroMemory(w, sizeof w);
+                }
+            }
+            if (stop_when_done) {
+                int left = 0;
+                for (int k = 0; k < npatches; k++) left |= patches[k].moved && patches[k].state == 3;
+                if (!left) return bytes;
+            }
+        }
+    }
+    return bytes;
+}
+
+static void scan(int full) {
+    double t0 = now_ms();
+    scan_buf = VirtualAlloc(NULL, (256u << 10) + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!scan_buf) return;
+    int moved = 0;
+    ULONGLONG b = scan_records(full ? 0 : (64u << 20), !full, &moved);
+    VirtualFree(scan_buf, 0, MEM_RELEASE);
+    scan_buf = NULL;
+    logf_("scan of %llu MB%s: %d index record(s) moved, %.0f ms", b >> 20, full ? " (all memory)" : "", moved, now_ms() - t0);
+}
+
+/* The game keeps an open archive's index decrypted in memory, one 24-byte record per entry:
+   [offset/16 from the archive start, 40 bits][stored size/16, 40 bits][size, 44 bits]. The mover finds
+   the records of the moved entries (in the large blocks first, as soon as the game reads the index, then
+   again later if needed) and points them to their new place and size. It sleeps the rest of the time. */
+static DWORD WINAPI mover(LPVOID unused) {
+    (void)unused;
+    TlsSetValue(tls_guard, (LPVOID)1);         /* its own size query sees the real size */
+    MEMORY_BASIC_INFORMATION mi;
+    VirtualQuery(&mi, &mi, sizeof mi);
+    own_stack = mi.AllocationBase;              /* its stack holds copies of the records it writes */
+    for (;;) {
+        int waiting = 0;
+        for (int k = 0; k < npatches; k++) waiting |= patches[k].moved && patches[k].state == 0;
+        if (!waiting) break;
+        Sleep(500);
+    }
+    if (!arch_size) {
+        LARGE_INTEGER sz;
+        if (!GetFileSizeEx(groups[move_group].h, &sz)) { logf_("moved entries: cannot read the archive size"); return 0; }
+        set_sizes((ULONGLONG)sz.QuadPart);
+    }
+    for (int k = 0; k < npatches; k++)
+        if (patches[k].moved && patches[k].state == 3) logf_("%ls: will be served at 0x%llx", patches[k].name, patches[k].off);
+    int tries = 0;
+    for (;;) {
+        int left = 0;
+        for (int k = 0; k < npatches; k++) left |= patches[k].moved && patches[k].state == 3;
+        DWORD wait = !left ? INFINITE : tries == 0 ? 60000 : tries < 4 ? 15000 : 120000;
+        DWORD w = WaitForSingleObject(scan_ev, wait);
+        if (w == WAIT_OBJECT_0 && left && tries == 0) Sleep(2000);     /* the index is being read: let it be decrypted */
+        if (!left && !InterlockedExchange(&want_full, 0)) continue;
+        scan(!left || tries % 3 == 2);
+        tries++;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ hooks */
 static volatile LONG n_patched_reads, n_pending, n_apc_skipped;
 
@@ -314,12 +506,25 @@ static int overlaps(int g, LONGLONG pos, ULONG length) {
     return 0;
 }
 
+/* A read inside a moved entry: the game asks for bytes past the end of the archive. */
+static patch_t *moved_at(int g, LONGLONG pos, ULONG length) {
+    for (int i = 0; i < npatches; i++) {
+        patch_t *p = &patches[i];
+        if (p->moved && p->group == g && p->state == 1 && (ULONGLONG)pos < p->off + p->len && (ULONGLONG)pos + length > p->off) return p;
+    }
+    return NULL;
+}
+
 static void apply(int g, LONGLONG pos, BYTE *buf, ULONG_PTR got, int pending) {
     for (int i = 0; i < npatches; i++) {
         patch_t *p = &patches[i];
         if (p->group != g || p->state != 1) continue;
         ULONGLONG a = max((ULONGLONG)pos, p->off), b = min((ULONGLONG)pos + got, p->off + p->len);
         if (a >= b) continue;
+        if (p->moved) {              /* the buffer holds other bytes of the archive: zero what lies outside the entry */
+            if (a > (ULONGLONG)pos) memset(buf, 0, a - (ULONGLONG)pos);
+            if (b < (ULONGLONG)pos + got) memset(buf + (b - (ULONGLONG)pos), 0, (ULONGLONG)pos + got - b);
+        }
         ULONGLONG ra = a - p->off, rb = b - p->off;     /* range inside the patch */
         DWORD lo = 0, hi = p->nops;                     /* first op that ends after ra */
         while (lo < hi) { DWORD m = (lo + hi) / 2; if (p->idx[m].w + p->idx[m].n <= ra) lo = m + 1; else hi = m; }
@@ -327,7 +532,7 @@ static void apply(int g, LONGLONG pos, BYTE *buf, ULONG_PTR got, int pending) {
         for (DWORD j = lo; j < p->nops && p->idx[j].w < rb && ok; j++) {
             const op_t *o = &p->idx[j];
             ULONGLONG s = max(ra, o->w), e = min(rb, o->w + o->n);
-            ok = op_bytes(p, o, (DWORD)(s - o->w), (DWORD)(e - s), buf + (p->off + s - (ULONGLONG)pos), 1);
+            ok = op_bytes(p, o, (DWORD)(s - o->w), (DWORD)(e - s), buf + (p->off + s - (ULONGLONG)pos), !p->moved);
         }
         if (!ok) logf_("%ls: could not read original bytes for a read at +0x%llx", p->name, ra);
         LONG n = InterlockedIncrement(&p->hits);
@@ -350,13 +555,22 @@ static NTSTATUS NTAPI hook_read(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO_S
             IO_STATUS_BLOCK io; LARGE_INTEGER cur;
             if (qif && qif(h, &io, &cur, sizeof cur, 14 /* FilePositionInformation */) >= 0) pos = cur.QuadPart;
         }
+        if (pos >= 0 && g == move_group) watch_read(pos, length);
         if (pos < 0 || !overlaps(g, pos, length)) g = -1;
+    }
+    /* a moved entry lies past the end of the archive: the read is sent to its original place, which
+       holds as many bytes, and its buffer is then filled from the patch */
+    LARGE_INTEGER real; PLARGE_INTEGER use = off;
+    patch_t *mv = g >= 0 ? moved_at(g, pos, length) : NULL;
+    if (mv) {
+        if (!off || off->QuadPart != pos) { logf_("%ls: read at the current position, not served", mv->name); g = -1; }
+        else { real.QuadPart = pos - (LONGLONG)mv->off + (LONGLONG)mv->src; use = &real; }
     }
     if (g < 0) {
         TlsSetValue(tls_guard, NULL);
         return orig_read(h, ev, apc, ctx, iosb, buffer, length, off, key);
     }
-    NTSTATUS st = orig_read(h, ev, apc, ctx, iosb, buffer, length, off, key);
+    NTSTATUS st = orig_read(h, ev, apc, ctx, iosb, buffer, length, use, key);
     if (st == STATUS_PENDING) {
         if (apc) {
             if (InterlockedIncrement(&n_apc_skipped) <= 20) logf_("APC read not replaced (pos 0x%llx, %lu bytes)", pos, length);
@@ -403,8 +617,10 @@ static void *hook_syscall_stub(const char *name, void *hook) {
         return NULL;
     }
     DWORD ssn = *(DWORD *)(p + 4);
-    BYTE *tr = (BYTE *)VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!tr) return NULL;
+    static BYTE *page; static int used;
+    if (!page) page = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!page || used + 16 > 4096) return NULL;
+    BYTE *tr = page + used; used += 16;     /* one page holds every trampoline */
     BYTE stub[] = { 0x4C, 0x8B, 0xD1, 0xB8, 0, 0, 0, 0, 0x0F, 0x05, 0xC3 };
     memcpy(stub + 4, &ssn, 4);
     memcpy(tr, stub, sizeof stub);
@@ -440,6 +656,22 @@ static void start(HMODULE self) {
     qif = (NtQueryInformationFile_t)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
     orig_close = (NtClose_t)hook_syscall_stub("NtClose", (void *)hook_close);
     if (orig_close) orig_read = (NtReadFile_t)hook_syscall_stub("NtReadFile", (void *)hook_read);
+    for (int k = 0; k < npatches; k++) {
+        if (!patches[k].moved) continue;
+        if (move_group < 0) move_group = patches[k].group;
+        else if (patches[k].group != move_group) {
+            logf_("%ls: moved entries in a second archive are not supported, patch disabled", patches[k].name);
+            patches[k].state = 2;
+        }
+    }
+    if (move_group >= 0 && orig_read) {
+        orig_query = (NtQueryInformationFile_t)hook_syscall_stub("NtQueryInformationFile", (void *)hook_query);
+        if (orig_query) {
+            qif = orig_query;
+            scan_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+            CloseHandle(CreateThread(NULL, 64u << 10, mover, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL));
+        }
+    }
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
@@ -448,8 +680,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(inst);
         start(inst);
     } else if (reason == DLL_PROCESS_DETACH) {
-        logf_("exit: %ld reads replaced (%ld async), %ld APC reads skipped; %ld of %d texts used",
-              n_patched_reads, n_pending, n_apc_skipped, texts_used, ntexts);
+        logf_("exit: %ld reads replaced (%ld async), %ld APC reads skipped, %ld reads of a moved entry's original place; %ld of %d texts used",
+              n_patched_reads, n_pending, n_apc_skipped, n_stale, texts_used, ntexts);
     }
     return TRUE;
 }

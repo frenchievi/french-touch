@@ -4,12 +4,12 @@
 
 | Character | Voice actor |
 |---|---|
-| Jason | La Stache dans le micro ([TikTok](https://www.tiktok.com/@lastachedanslmicro)) |
-| Lucia | Trixy ([TikTok](https://www.tiktok.com/@xo_trixy)) |
+| Jason Duval | La Stache dans le micro ([TikTok](https://www.tiktok.com/@lastachedanslmicro)) |
+| Lucia Caminos | Trixy ([TikTok](https://www.tiktok.com/@xo_trixy)) |
 | Agent de Police #1 | Grégory Lerigab ([TikTok](https://www.tiktok.com/@gregorylerigab)) |
 | Stefanie Gates | Nahla |
-| Cal | Yann Abiven ([TikTok](https://www.tiktok.com/@yann.abiven)) |
-| Donnie | Akim Belkheir ([TikTok](https://www.tiktok.com/@shunrik)) |
+| Calvin Hampton (Cal) | Yann Abiven ([TikTok](https://www.tiktok.com/@yann.abiven)) |
+| Donald Carter (Donnie) | Akim Belkheir ([TikTok](https://www.tiktok.com/@shunrik)) |
 
 ## Contributors
 | Role | Contributor |

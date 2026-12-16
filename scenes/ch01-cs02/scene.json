@@ -18,5 +18,10 @@
  ],
  "echo": "replace",
  "preview": [0, 90],
- "subtitles": {"edits": "subtitles.txt"}
+ "subtitles": {"edits": "subtitles.txt"},
+ "lines": [
+  {"bank_offset": "0x31b36f000", "bank_size": 100888, "bank_crc32": "a31c8e76", "archive_offset": "0x2c95c8000",
+   "streams": {"1595809c": [10.11, 11.25], "1b625c2d": [12.10, 12.87], "049c53d8": [13.03, 13.80],
+               "1cd7ee11": [15.78, 17.72], "03f9cf1b": [17.72, 20.02]}}
+ ]
 }

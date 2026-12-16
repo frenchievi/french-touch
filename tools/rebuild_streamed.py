@@ -122,8 +122,10 @@ def block_bytes(hdrs, seeks, datas, srcs):
     return head + b''.join(datas), ops
 
 
-def write_patch(path, ops, rpf_name, target_off, orig, new):
-    """Writes an FTPATCH1 file: only new bytes plus copy ranges from the player's original."""
+def write_patch(path, ops, rpf_name, target_off, orig, new, archive_off=None):
+    """Writes an FTPATCH1 file: only new bytes plus copy ranges from the player's original. When the result
+    has another size than the original, an FTPATCH2 file: the DLL moves the entry, listed by the archive
+    that starts at archive_off (docs/FORMATS.md)."""
     merged = []
     for op in ops:
         if op[0] == 'data' and not any(op[1]):
@@ -145,8 +147,14 @@ def write_patch(path, ops, rpf_name, target_off, orig, new):
             body += struct.pack('<BI', 2, len(op[1])) + op[1]
         else:
             body += struct.pack('<BI', 3, op[1])
-    hdr = b'FTPATCH1' + struct.pack('<QQIII', target_off, len(orig), zlib.crc32(orig), zlib.crc32(new), len(merged))
+    moved = len(new) != len(orig)
+    if moved and archive_off is None:
+        raise ValueError('the result has another size than the original: the archive offset is needed')
+    hdr = b'FTPATCH2' if moved else b'FTPATCH1'
+    hdr += struct.pack('<QQIII', target_off, len(orig), zlib.crc32(orig), zlib.crc32(new), len(merged))
     hdr += struct.pack('<H', len(name)) + name
+    if moved:
+        hdr += struct.pack('<QQ', archive_off, len(new))
     open(path, 'wb').write(hdr + body)
     nd = sum(len(o[1]) for o in merged if o[0] == 'data')
     nc = sum(o[2] for o in merged if o[0] == 'copy')

@@ -47,6 +47,22 @@ Exact decoding: a block with `skip` > 0 starts a **fresh** Opus decoder and drop
 
 The page budget is set by the original audio: a page is always 2048 bytes, so a page where the English track was silent holds many small packets, down to about 7 kb/s for 2 s. French speech that falls there gets that budget. Cutting full-band CELT packets to that size crackles. `rebuild_streamed.py` shares the page budget by need (the size each packet wants, weighted by its loudness, so speech comes before the ambience under it) and codes each packet for its share: CELT full band (like the game's packets) from 44 kb/s, hybrid from 14 kb/s, SILK wide band below. The game ships only CELT packets, but the runners decode with libopus (VODKA: libopus 1.5.2), which plays every Opus mode.
 
+### Speech bank (one line per stream)
+
+Lines the game plays outside a cutscene's own bank (for example while a character walks in before a cutscene) come from speech banks: flags `0xFF02`, one Opus line per stream, read whole region by region (each stream's chunks are contiguous). A stream holds:
+
+| Type | Content |
+|---|---|
+| `0x55` | pages of 160-byte CBR packets, 12 per page (64 kb/s) |
+| `0x76` | sample count at +0 and +12 (the line plus the encoder lookahead) |
+| `0xa3` | start sample of each page, then of the last packet |
+| `0x36` | `u16` peak per 4096 samples, from the second window, at most 52056; `samples / 4096 - 1` of them |
+| `0x5c` | lip sync (`RSC8` resource) |
+| `0xb2` | facial: `u32` step (4800 samples), then `f32` levels in dB |
+| `0xbd` | markers |
+
+`rebuild_speech.py` rebuilds data, format, page starts and peaks for each French line and keeps the game's lip sync, facial and markers. A bank that grows is moved (`FTPATCH2`).
+
 ## String table (`0DRP`)
 
 Subtitles and other texts are zlib streams (`78 da`) inside archives; decompressed, each one is a RAGE resource with magic `0DRP` at 0x10, version 0x7a, and pointers stored as `0x50000000 + offset`. The pointer at 0x38 leads to descriptors (`u32 type`, `u32 size`, `u64 pointer`; count at 0x48):
@@ -83,7 +99,28 @@ Ops describe the new range in order:
 
 The DLL rejects a patch when the original CRC does not match, an op leaves the range, the total length is wrong, or the result CRC does not match, and skips a patch whose range overlaps one already loaded. The archive is matched by file name, wherever it lives. Patch files are memory-mapped, and each game read gets only the ops it overlaps, so memory use does not grow with the number of patches.
 
-Patch files are named `<scene id>-<kind>-<archive>-<offset in hex>.ftp`, for example `ch01-cs01-audio-story000-164af0000.ftp`: the scene id (`ch<chapter>-cs<cutscene>`, or `ch<chapter>-m<mission>`) makes them easy to find, and the archive and offset make them unique.
+## Patch `.ftp` with a moved entry (`FTPATCH2`)
+
+Same as `FTPATCH1`, with `FTPATCH2` as magic and two more fields right after the archive name, before the ops:
+
+| Size | Content |
+|---|---|
+| 8 | offset, in the `.rpf`, of the archive (`9FPR` header) whose index lists the entry |
+| 8 | new length of the entry |
+
+The range at offset 8 is the entry; its length at 16 is the original one, and the ops build the new length. Copy ops read the original entry.
+
+An archive's index is encrypted and signed in the file, but the game keeps it decrypted in its memory once the archive is open (at startup): one 24-byte record per entry, `u64` offset from the archive start / 16 (low 40 bits), `u64` stored size / 16 (low 40 bits), `u64` size (low 44 bits). The DLL:
+
+- reports the `.rpf` as bigger than it is (`NtQueryInformationFile`: standard, all, network open and stat information), by the room the moved entries need: the game and the runners refuse a read past the end of the file (VODKA checks every DirectStorage read against the size it got at open; the game asserts on it);
+- places each moved entry past the real end, at 1 MiB steps; this depends only on the real size;
+- once the game reads the archive's index, looks for the entry's record in the game's large memory blocks, stops as soon as it is found, and points it to the new place and size;
+- sends each read of the new place to the original entry (a valid range of the same length) and fills the buffer from the patch;
+- logs a read of the entry's original place (a copy of the record it did not move: that line plays in English), then looks through all memory once more.
+
+Memory: the search reads 256 KB at a time through `ReadProcessMemory` and frees its buffer; the mover thread sleeps the rest of the time. Only one archive may hold moved entries.
+
+Patch files are named `<scene id>-<kind>-<archive>-<offset in hex>.ftp`, for example `ch01-cs01-audio-story000-164af0000.ftp` (kinds: `audio` for a scene's bank, `lines` for a speech bank): the scene id (`ch<chapter>-cs<cutscene>`, or `ch<chapter>-m<mission>`) makes them easy to find, and the archive and offset make them unique.
 
 ## Text file `.ftt`
 

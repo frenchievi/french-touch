@@ -13,12 +13,18 @@ Steps (each one is skipped when its output already exists in the work folder):
   7. rebuild the bank and write the patch        rebuild_streamed.py
   8. decode and compare                          verify_bank.py
   9. audio check against the game tracks         check_audio.py (reports only, changes nothing)
- 10. subtitles, if the scene has a "subtitles" entry: <id>-text.ftt, served by the DLL in place of the game's lines
-Outputs: <work>/<id>/ (working files, never published), <dist>/patches/<id>-audio-<archive>-<offset>.ftp
-and <dist>/patches/<id>-text.ftt
+ 10. speech lines, if the scene has "lines": lines the game plays from a speech bank (one line per stream)
+     instead of the scene's bank, cut from the placed French voice      rebuild_speech.py
+ 11. subtitles, if the scene has a "subtitles" entry: <id>-text.ftt, served by the DLL in place of the game's lines
+Outputs: <work>/<id>/ (working files, never published), <dist>/patches/<id>-audio-<archive>-<offset>.ftp,
+<dist>/patches/<id>-lines-<archive>-<offset>.ftp and <dist>/patches/<id>-text.ftt
 
 A scene can take several recordings (one per part of a long cutscene): "dubs" is a list of
 {"file": recording, "segments": shipped segments file (optional)}. A single "dub" (+ "segments") also works.
+
+"lines" is a list of speech banks: {"bank_offset", "bank_size", "bank_crc32", "archive_offset" (the archive
+inside the .rpf that lists the bank), "streams": {"<stream id>": [start, end]}}, the span of each line in the
+scene's game time.
 """
 import argparse, glob, json, os, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +64,17 @@ def write_texts(edits_path, out_path, scene_id):
     return len(edits)
 
 
+def read_bank(game, rpf, off, size, crc32):
+    """A bank from the player's archive (read-only), CRC32 checked."""
+    with open(os.path.join(game, rpf), 'rb') as f:
+        f.seek(off)
+        data = f.read(size)
+    crc = f'{zlib.crc32(data):08x}'
+    if len(data) != size or crc != crc32:
+        raise SystemExit(f'unexpected bank at {off:#x} (crc {crc}, expected {crc32}): different game version?')
+    return data
+
+
 def demucs(src, outdir):
     """Splits src into vocals.wav / no_vocals.wav; returns their folder."""
     stem = os.path.splitext(os.path.basename(src))[0]
@@ -89,13 +106,7 @@ def main():
     step('1. game bank')
     bank = os.path.join(W, 'bank_original.awc')
     if not os.path.exists(bank):
-        with open(os.path.join(a.game, sc['rpf']), 'rb') as f:
-            f.seek(off)
-            data = f.read(size)
-        crc = f'{zlib.crc32(data):08x}'
-        if len(data) != size or crc != sc['bank_crc32']:
-            raise SystemExit(f'unexpected bank (crc {crc}, expected {sc["bank_crc32"]}): different game version?')
-        open(bank, 'wb').write(data)
+        open(bank, 'wb').write(read_bank(a.game, sc['rpf'], off, size, sc['bank_crc32']))
     print(bank)
 
     step('2. tracks')
@@ -172,9 +183,25 @@ def main():
     warns = check_audio.scene_check(sc, W, sep)
     check_audio.report(sc['id'], warns)
 
+    for ln in sc.get('lines', []):
+        step('10. speech lines')
+        import rebuild_speech
+        loff = int(ln['bank_offset'], 0)
+        LW = os.path.join(W, f'lines-{loff:x}')
+        os.makedirs(LW, exist_ok=True)
+        lbank = os.path.join(LW, 'bank_original.awc')
+        if not os.path.exists(lbank):
+            open(lbank, 'wb').write(read_bank(a.game, sc['rpf'], loff, ln['bank_size'], ln['bank_crc32']))
+        lftp = os.path.join(patches, patch_name(sc['id'], 'lines', sc['rpf'], loff))
+        rebuild_speech.main(lbank, os.path.join(LW, 'bank_dub.awc'), os.path.join(dub, 'dub_aligned.wav'),
+                            {int(k, 16): v for k, v in ln['streams'].items()},
+                            patch=dict(path=lftp, rpf=os.path.basename(sc['rpf']), offset=loff,
+                                       archive_offset=int(ln['archive_offset'], 0)))
+        print(f'\npatch ready: {lftp}')
+
     st = sc.get('subtitles')
     if st:
-        step('10. subtitles')
+        step('11. subtitles')
         out = os.path.join(patches, text_name(sc['id']))
         n = write_texts(os.path.join(scene_dir, st['edits']), out, sc['id'])
         print(f'{n} lines: {out}')

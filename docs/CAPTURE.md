@@ -31,6 +31,12 @@ python -I tools\analyse_capture.py <log> <copy of audio.rpf> out\index [from_ms]
 
 A cutscene bank shows as one header read followed by 524288-byte block reads during the scene. In another archive, look for `ADAT` at the first read offset.
 
+## Speech lines
+
+Lines that stay in English while the rest of a scene is dubbed (in `ch01-cs02`, the office before the cutscene) come from a speech bank: a bank with flags `0xFF02` and one short Opus stream per line, read region by region when each line plays (a few reads of 10 to 30 KB, at the marks). `awc.py` lists its streams; decode them with `awc_extract.py` to match each one with its line.
+
+`scene.json` also needs the offset of the archive that lists the bank inside the `.rpf` (the DLL moves the bank when it grows): it is the last `9FPR` header before the bank in `rpf9.csv`, written by `index_audio.py`. Then add the bank to `"lines"` ([PIPELINE.md](PIPELINE.md#notes)).
+
 ## Without a capture (find_bank)
 
 When the recording is a take mixed over the game's sound (music, effects), the bank can be found from the recording alone:
