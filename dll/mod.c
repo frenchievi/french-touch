@@ -37,6 +37,10 @@
 typedef NTSTATUS (NTAPI *NtReadFile_t)(HANDLE, HANDLE, PVOID, PVOID, PIO_STATUS_BLOCK, PVOID, ULONG, PLARGE_INTEGER, PULONG);
 typedef NTSTATUS (NTAPI *NtClose_t)(HANDLE);
 typedef NTSTATUS (NTAPI *NtQueryInformationFile_t)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG);
+typedef NTSTATUS (NTAPI *NtQueryDirectoryFile_t)(HANDLE, HANDLE, PVOID, PVOID, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG,
+                                                 BOOLEAN, PVOID, BOOLEAN);
+typedef NTSTATUS (NTAPI *NtQueryDirectoryFileEx_t)(HANDLE, HANDLE, PVOID, PVOID, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG,
+                                                   ULONG, PVOID);
 
 static NtReadFile_t orig_read;
 static NtClose_t orig_close;
@@ -96,7 +100,7 @@ typedef struct {
     volatile LONG state;      /* 0 = not prepared yet, 1 = ready, 2 = disabled, 3 = ready, entry not moved yet */
     volatile LONG hits;
 } patch_t;
-typedef struct { WCHAR rpf[128]; HANDLE h; } group_t;   /* h: our own handle, to read original bytes */
+typedef struct { WCHAR rpf[128]; HANDLE h; WCHAR *path; } group_t;   /* h: our own handle, to read original bytes */
 static patch_t *patches;
 static group_t *groups;
 static int npatches, ngroups;
@@ -303,8 +307,12 @@ static DWORD classify(HANDLE h) {
     const WCHAR *base = wcsrchr(path, L'\\'); base = base ? base + 1 : path;
     for (int g = 0; g < ngroups; g++) {
         if (_wcsicmp(base, groups[g].rpf) != 0) continue;
+        if (!groups[g].path) {                  /* for the mover, which verifies the moved entries itself */
+            WCHAR *c = HeapAlloc(GetProcessHeap(), 0, (n + 1) * sizeof(WCHAR));
+            if (c) { memcpy(c, path, (n + 1) * sizeof(WCHAR)); if (InterlockedCompareExchangePointer((PVOID *)&groups[g].path, c, NULL)) HeapFree(GetProcessHeap(), 0, c); }
+        }
         for (int i = 0; i < npatches; i++)
-            if (patches[i].group == g && patches[i].state == 0) prepare(&patches[i], path);
+            if (patches[i].group == g && patches[i].state == 0 && !patches[i].moved) prepare(&patches[i], path);
         return KNOWN | (DWORD)(g + 1);
     }
     return KNOWN;
@@ -323,6 +331,37 @@ static DWORD lookup(HANDLE h) {
     if (s >= 0) { tbl[s].h = k; tbl[s].v = v; }
     ReleaseSRWLockExclusive(&tbl_lock);
     return v;
+}
+
+/* Patches sorted by archive and range, and moved entries by original place: a read finds its patches by
+   binary search, whatever their number. Rebuilt whole and swapped when moved entries get their place. */
+static int *by_off, *by_src;
+static int nsrc;
+
+static int cmp_off(const void *x, const void *y) {
+    const patch_t *a = &patches[*(const int *)x], *b = &patches[*(const int *)y];
+    if (a->group != b->group) return a->group - b->group;
+    return a->off < b->off ? -1 : a->off > b->off;
+}
+static int cmp_src(const void *x, const void *y) {
+    const patch_t *a = &patches[*(const int *)x], *b = &patches[*(const int *)y];
+    return a->src < b->src ? -1 : a->src > b->src;
+}
+static void sort_patches(void) {
+    int *o = HeapAlloc(GetProcessHeap(), 0, (SIZE_T)(npatches + 1) * sizeof *o);
+    if (!o) return;
+    for (int i = 0; i < npatches; i++) o[i] = i;
+    qsort(o, npatches, sizeof *o, cmp_off);
+    InterlockedExchangePointer((PVOID *)&by_off, o);    /* the old one stays allocated: a read may still use it */
+}
+/* first patch of archive g whose range ends after pos */
+static int first_at(const int *o, int g, ULONGLONG pos) {
+    int lo = 0, hi = npatches;
+    while (lo < hi) {
+        int m = (lo + hi) / 2; const patch_t *p = &patches[o[m]];
+        if (p->group < g || (p->group == g && p->off + p->len <= pos)) lo = m + 1; else hi = m;
+    }
+    return lo;
 }
 
 /* ------------------------------------------------------------------ moved entries */
@@ -350,6 +389,7 @@ static void set_sizes(ULONGLONG real) {
         }
         fake_size = at;
         arch_size = real;
+        sort_patches();
         logf_("archive is 0x%llx bytes, reported as 0x%llx for the moved entries", real, fake_size);
     }
     ReleaseSRWLockExclusive(&size_lock);
@@ -380,14 +420,65 @@ static NTSTATUS NTAPI hook_query(HANDLE h, PIO_STATUS_BLOCK iosb, PVOID info, UL
     return st;
 }
 
+/* Directory listings (FindFirstFile and the like) give each file's size too. The entries of these classes
+   all hold EndOfFile at +40 and AllocationSize at +48; the name's place depends on the class. */
+static NtQueryDirectoryFile_t orig_dir;
+static NtQueryDirectoryFileEx_t orig_dir_ex;
+
+static void fix_listing(NTSTATUS st, PIO_STATUS_BLOCK iosb, BYTE *buf, ULONG len, ULONG cls) {
+    ULONG name_at = cls == 1 ? 64 : cls == 2 ? 68 : cls == 3 ? 94 : cls == 37 ? 104 : cls == 38 ? 80 :
+                    cls == 60 ? 88 : cls == 63 ? 114 : 0;
+    if (st < 0 || st == STATUS_PENDING || !name_at || TlsGetValue(tls_guard)) return;
+    const WCHAR *want = groups[move_group].rpf;
+    ULONG wl = (ULONG)wcslen(want) * 2, end = (ULONG)min((ULONG_PTR)len, iosb->Information);
+    for (ULONG at = 0; at + name_at <= end;) {
+        BYTE *e = buf + at;
+        ULONG next = *(ULONG *)e, nl = *(ULONG *)(e + 60);
+        if (nl == wl && at + name_at + nl <= end && _wcsnicmp((WCHAR *)(e + name_at), want, wl / 2) == 0) {
+            LARGE_INTEGER *eof = (LARGE_INTEGER *)(e + 40), *alloc = eof + 1;
+            if (!arch_size) set_sizes((ULONGLONG)eof->QuadPart);
+            if ((ULONGLONG)eof->QuadPart == arch_size) {
+                eof->QuadPart = (LONGLONG)fake_size;
+                if ((ULONGLONG)alloc->QuadPart < fake_size) alloc->QuadPart = (LONGLONG)fake_size;
+                if (InterlockedIncrement(&n_size_reports) <= 5) logf_("archive size reported as 0x%llx (directory listing, class %lu)", fake_size, cls);
+            }
+        }
+        if (!next) break;
+        at += next;
+    }
+}
+
+static NTSTATUS NTAPI hook_dir(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO_STATUS_BLOCK iosb, PVOID buf, ULONG len,
+                               ULONG cls, BOOLEAN single, PVOID mask, BOOLEAN restart) {
+    NTSTATUS st = orig_dir(h, ev, apc, ctx, iosb, buf, len, cls, single, mask, restart);
+    fix_listing(st, iosb, (BYTE *)buf, len, cls);
+    return st;
+}
+
+static NTSTATUS NTAPI hook_dir_ex(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO_STATUS_BLOCK iosb, PVOID buf, ULONG len,
+                                  ULONG cls, ULONG flags, PVOID mask) {
+    NTSTATUS st = orig_dir_ex(h, ev, apc, ctx, iosb, buf, len, cls, flags, mask);
+    fix_listing(st, iosb, (BYTE *)buf, len, cls);
+    return st;
+}
+
 /* Called by hook_read on the archive with moved entries. */
+static volatile LONG all_moved;
+
 static void watch_read(LONGLONG pos, ULONG length) {
-    for (int k = 0; k < npatches; k++) {
-        patch_t *p = &patches[k];
-        if (!p->moved || p->group != move_group) continue;
-        if (p->state == 3 && (ULONGLONG)pos <= p->dir && p->dir < (ULONGLONG)pos + length)
+    for (int k = 0; k < nsrc && !all_moved; k++) {
+        patch_t *p = &patches[by_src[k]];
+        if ((p->state == 0 || p->state == 3) && (ULONGLONG)pos <= p->dir && p->dir < (ULONGLONG)pos + length) {
             SetEvent(scan_ev);                  /* the index that lists it is being read */
-        if (p->state == 1 && (ULONGLONG)pos < p->src + p->src_len && (ULONGLONG)pos + length > p->src) {
+            break;
+        }
+    }
+    int lo = 0, hi = nsrc;                      /* first moved entry whose original place ends after pos */
+    while (lo < hi) { int m = (lo + hi) / 2; const patch_t *p = &patches[by_src[m]]; if (p->src + p->src_len <= (ULONGLONG)pos) lo = m + 1; else hi = m; }
+    for (int i = lo; i < nsrc; i++) {
+        patch_t *p = &patches[by_src[i]];
+        if (p->src >= (ULONGLONG)pos + length) break;
+        if (p->state == 1) {
             if (InterlockedIncrement(&n_stale) <= 20)
                 logf_("%ls: the game read the entry's original place (+0x%llx, %lu bytes): a copy of its index record was not moved",
                       p->name, (ULONGLONG)pos - p->src, length);
@@ -397,19 +488,28 @@ static void watch_read(LONGLONG pos, ULONG length) {
     }
 }
 
+/* The keys looked for, sorted, with a 64 Kbit filter on their low bits: the cost of a position does not grow
+   with the number of moved entries. */
+typedef struct { ULONGLONG key; int k; } want_t;
+static want_t *wants;
+static int nwants;
+static BYTE *want_bits;
+
+static int want_cmp(const void *x, const void *y) {
+    ULONGLONG a = ((const want_t *)x)->key, b = ((const want_t *)y)->key;
+    return a < b ? -1 : a > b;
+}
+
 /* Every 8-byte aligned position of the read-write private memory, in regions of at least min_region bytes,
    until every moved entry has a record moved (stop_when_done). Read through ReadProcessMemory, so memory
    freed meanwhile only fails a read. */
 static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved) {
     const SIZE_T CH = 256u << 10;
-    ULONGLONG bytes = 0, want[16];
-    int ids[16], nm = 0;
-    for (int k = 0; k < npatches && nm < 16; k++)
-        if (patches[k].moved && (patches[k].state == 1 || patches[k].state == 3)) {
-            ids[nm] = k; want[nm++] = (patches[k].src - patches[k].dir) >> 4;
-        }
+    ULONGLONG bytes = 0;
+    int left = 0;
+    for (int j = 0; j < nwants; j++) left += patches[wants[j].k].state == 3;
     MEMORY_BASIC_INFORMATION mi;
-    for (BYTE *r = NULL; nm && VirtualQuery(r, &mi, sizeof mi) == sizeof mi; r = (BYTE *)mi.BaseAddress + mi.RegionSize) {
+    for (BYTE *r = NULL; VirtualQuery(r, &mi, sizeof mi) == sizeof mi; r = (BYTE *)mi.BaseAddress + mi.RegionSize) {
         if (mi.State != MEM_COMMIT || mi.Type != MEM_PRIVATE || mi.Protect != PAGE_READWRITE || mi.RegionSize < min_region) continue;
         if ((BYTE *)mi.AllocationBase == scan_buf || mi.AllocationBase == own_stack) continue;
         BYTE *base = (BYTE *)mi.BaseAddress, *end = base + mi.RegionSize;
@@ -420,9 +520,12 @@ static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved)
             SIZE_T last = got > CH ? CH : got;
             for (SIZE_T i = 0; i < last && i + 24 <= got; i += 8) {
                 ULONGLONG r0 = *(ULONGLONG *)(scan_buf + i) & M40;
-                for (int j = 0; j < nm; j++) {
-                    if (r0 != want[j]) continue;
-                    patch_t *p = &patches[ids[j]];
+                if (!(want_bits[(r0 >> 3) & 0x1FFF] & (1 << (r0 & 7)))) continue;
+                int lo = 0, hi = nwants;
+                while (lo < hi) { int m = (lo + hi) / 2; if (wants[m].key < r0) lo = m + 1; else hi = m; }
+                for (int j = lo; j < nwants && wants[j].key == r0; j++) {
+                    patch_t *p = &patches[wants[j].k];
+                    if (p->state != 1 && p->state != 3) continue;
                     ULONGLONG rec[3]; memcpy(rec, scan_buf + i, 24);
                     if ((rec[1] & M40) != (p->src_len + 15) >> 4 || (rec[2] & M44) != p->src_len) continue;
                     ULONGLONG w[3] = { (rec[0] & ~M40) | ((p->off - p->dir) >> 4), (rec[1] & ~M40) | ((p->len + 15) >> 4),
@@ -430,18 +533,14 @@ static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved)
                     ULONGLONG cur[3]; SIZE_T g = 0;
                     if (ReadProcessMemory(GetCurrentProcess(), a + i, cur, 24, &g) && g == 24 && memcmp(cur, rec, 24) == 0 &&
                         WriteProcessMemory(GetCurrentProcess(), a + i, w, 24, &g) && g == 24) {
-                        InterlockedExchange(&p->state, 1);
+                        left -= InterlockedExchange(&p->state, 1) == 3;
                         (*moved)++;
-                        logf_("%ls: index record at %p moved to 0x%llx, %llu bytes", p->name, a + i, p->off, p->len);
+                        if (*moved <= 20) logf_("%ls: index record at %p moved to 0x%llx, %llu bytes", p->name, a + i, p->off, p->len);
                     }
                     SecureZeroMemory(w, sizeof w);
                 }
             }
-            if (stop_when_done) {
-                int left = 0;
-                for (int k = 0; k < npatches; k++) left |= patches[k].moved && patches[k].state == 3;
-                if (!left) return bytes;
-            }
+            if (stop_when_done && !left) return bytes;
         }
     }
     return bytes;
@@ -449,12 +548,24 @@ static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved)
 
 static void scan(int full) {
     double t0 = now_ms();
-    scan_buf = VirtualAlloc(NULL, (256u << 10) + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!scan_buf) return;
+    int nm = 0;
+    for (int k = 0; k < npatches; k++) nm += patches[k].moved && (patches[k].state == 1 || patches[k].state == 3);
+    scan_buf = VirtualAlloc(NULL, (256u << 10) + 16 + 8192 + (SIZE_T)nm * sizeof(want_t), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!scan_buf || !nm) { if (scan_buf) VirtualFree(scan_buf, 0, MEM_RELEASE); scan_buf = NULL; return; }
+    want_bits = scan_buf + (256u << 10) + 16;
+    wants = (want_t *)(want_bits + 8192);
+    nwants = 0;
+    for (int k = 0; k < npatches; k++)
+        if (patches[k].moved && (patches[k].state == 1 || patches[k].state == 3)) {
+            ULONGLONG key = (patches[k].src - patches[k].dir) >> 4;
+            wants[nwants].key = key; wants[nwants++].k = k;
+            want_bits[(key >> 3) & 0x1FFF] |= (BYTE)(1 << (key & 7));
+        }
+    qsort(wants, nwants, sizeof *wants, want_cmp);
     int moved = 0;
     ULONGLONG b = scan_records(full ? 0 : (64u << 20), !full, &moved);
     VirtualFree(scan_buf, 0, MEM_RELEASE);
-    scan_buf = NULL;
+    scan_buf = NULL; wants = NULL; want_bits = NULL; nwants = 0;
     logf_("scan of %llu MB%s: %d index record(s) moved, %.0f ms", b >> 20, full ? " (all memory)" : "", moved, now_ms() - t0);
 }
 
@@ -468,23 +579,21 @@ static DWORD WINAPI mover(LPVOID unused) {
     MEMORY_BASIC_INFORMATION mi;
     VirtualQuery(&mi, &mi, sizeof mi);
     own_stack = mi.AllocationBase;              /* its stack holds copies of the records it writes */
-    for (;;) {
-        int waiting = 0;
-        for (int k = 0; k < npatches; k++) waiting |= patches[k].moved && patches[k].state == 0;
-        if (!waiting) break;
-        Sleep(500);
-    }
+    while (!groups[move_group].path) Sleep(500);  /* the archive is opened: verify the moved entries here, not in a game read */
+    for (int k = 0; k < npatches; k++)
+        if (patches[k].moved && patches[k].state == 0) prepare(&patches[k], groups[move_group].path);
     if (!arch_size) {
         LARGE_INTEGER sz;
         if (!GetFileSizeEx(groups[move_group].h, &sz)) { logf_("moved entries: cannot read the archive size"); return 0; }
         set_sizes((ULONGLONG)sz.QuadPart);
     }
-    for (int k = 0; k < npatches; k++)
-        if (patches[k].moved && patches[k].state == 3) logf_("%ls: will be served at 0x%llx", patches[k].name, patches[k].off);
+    for (int k = 0, shown = 0; k < npatches; k++)
+        if (patches[k].moved && patches[k].state == 3 && ++shown <= 20) logf_("%ls: will be served at 0x%llx", patches[k].name, patches[k].off);
     int tries = 0;
     for (;;) {
         int left = 0;
         for (int k = 0; k < npatches; k++) left |= patches[k].moved && patches[k].state == 3;
+        InterlockedExchange(&all_moved, !left);
         DWORD wait = !left ? INFINITE : tries == 0 ? 60000 : tries < 4 ? 15000 : 120000;
         DWORD w = WaitForSingleObject(scan_ev, wait);
         if (w == WAIT_OBJECT_0 && left && tries == 0) Sleep(2000);     /* the index is being read: let it be decrypted */
@@ -499,26 +608,32 @@ static DWORD WINAPI mover(LPVOID unused) {
 static volatile LONG n_patched_reads, n_pending, n_apc_skipped;
 
 static int overlaps(int g, LONGLONG pos, ULONG length) {
-    for (int i = 0; i < npatches; i++) {
-        patch_t *p = &patches[i];
-        if (p->group == g && p->state == 1 && (ULONGLONG)pos < p->off + p->len && (ULONGLONG)pos + length > p->off) return 1;
+    const int *o = by_off;
+    for (int i = first_at(o, g, (ULONGLONG)pos); i < npatches; i++) {
+        patch_t *p = &patches[o[i]];
+        if (p->group != g || p->off >= (ULONGLONG)pos + length) break;
+        if (p->state == 1) return 1;
     }
     return 0;
 }
 
 /* A read inside a moved entry: the game asks for bytes past the end of the archive. */
 static patch_t *moved_at(int g, LONGLONG pos, ULONG length) {
-    for (int i = 0; i < npatches; i++) {
-        patch_t *p = &patches[i];
-        if (p->moved && p->group == g && p->state == 1 && (ULONGLONG)pos < p->off + p->len && (ULONGLONG)pos + length > p->off) return p;
+    const int *o = by_off;
+    for (int i = first_at(o, g, (ULONGLONG)pos); i < npatches; i++) {
+        patch_t *p = &patches[o[i]];
+        if (p->group != g || p->off >= (ULONGLONG)pos + length) break;
+        if (p->moved && p->state == 1) return p;
     }
     return NULL;
 }
 
 static void apply(int g, LONGLONG pos, BYTE *buf, ULONG_PTR got, int pending) {
-    for (int i = 0; i < npatches; i++) {
-        patch_t *p = &patches[i];
-        if (p->group != g || p->state != 1) continue;
+    const int *o = by_off;
+    for (int i = first_at(o, g, (ULONGLONG)pos); i < npatches; i++) {
+        patch_t *p = &patches[o[i]];
+        if (p->group != g || p->off >= (ULONGLONG)pos + got) break;
+        if (p->state != 1) continue;
         ULONGLONG a = max((ULONGLONG)pos, p->off), b = min((ULONGLONG)pos + got, p->off + p->len);
         if (a >= b) continue;
         if (p->moved) {              /* the buffer holds other bytes of the archive: zero what lies outside the entry */
@@ -653,6 +768,11 @@ static void start(HMODULE self) {
     load_patches(dir);
     start_texts(dir);
     if (!npatches) return;
+    sort_patches();
+    by_src = HeapAlloc(GetProcessHeap(), 0, (SIZE_T)(npatches + 1) * sizeof *by_src);
+    if (!by_off || !by_src) return;
+    for (int k = 0; k < npatches; k++) if (patches[k].moved) by_src[nsrc++] = k;
+    qsort(by_src, nsrc, sizeof *by_src, cmp_src);
     qif = (NtQueryInformationFile_t)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
     orig_close = (NtClose_t)hook_syscall_stub("NtClose", (void *)hook_close);
     if (orig_close) orig_read = (NtReadFile_t)hook_syscall_stub("NtReadFile", (void *)hook_read);
@@ -668,6 +788,9 @@ static void start(HMODULE self) {
         orig_query = (NtQueryInformationFile_t)hook_syscall_stub("NtQueryInformationFile", (void *)hook_query);
         if (orig_query) {
             qif = orig_query;
+            orig_dir = (NtQueryDirectoryFile_t)hook_syscall_stub("NtQueryDirectoryFile", (void *)hook_dir);
+            if (GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryDirectoryFileEx"))
+                orig_dir_ex = (NtQueryDirectoryFileEx_t)hook_syscall_stub("NtQueryDirectoryFileEx", (void *)hook_dir_ex);
             scan_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
             CloseHandle(CreateThread(NULL, 64u << 10, mover, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL));
         }

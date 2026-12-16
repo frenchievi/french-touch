@@ -89,6 +89,13 @@ int main(int argc, char **argv) {
         CloseHandle(hq);
         ok((ULONGLONG)s1.QuadPart >= v + vlen && s2 >= v + vlen && (ULONGLONG)si.EndOfFile.QuadPart >= v + vlen,
            "archive size reported past the moved entry (GetFileSizeEx, GetFileInformationByHandle, FileStandardInfo)");
+        WIN32_FIND_DATAA fd[2];
+        for (int lv = 0; lv < 2; lv++) {
+            HANDLE ff = FindFirstFileExA(argv[2], lv ? FindExInfoBasic : FindExInfoStandard, &fd[lv], FindExSearchNameMatch, NULL, 0);
+            if (ff != INVALID_HANDLE_VALUE) FindClose(ff);
+        }
+        ok((((ULONGLONG)fd[0].nFileSizeHigh << 32) | fd[0].nFileSizeLow) >= v + vlen &&
+           (((ULONGLONG)fd[1].nFileSizeHigh << 32) | fd[1].nFileSizeLow) >= v + vlen, "and in directory listings (FindFirstFileEx)");
     }
 
     /* 1. sync positional: the whole entry and a bit more, then a stream region */

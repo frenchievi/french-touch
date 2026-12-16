@@ -112,13 +112,13 @@ The range at offset 8 is the entry; its length at 16 is the original one, and th
 
 An archive's index is encrypted and signed in the file, but the game keeps it decrypted in its memory once the archive is open (at startup): one 24-byte record per entry, `u64` offset from the archive start / 16 (low 40 bits), `u64` stored size / 16 (low 40 bits), `u64` size (low 44 bits). The DLL:
 
-- reports the `.rpf` as bigger than it is (`NtQueryInformationFile`: standard, all, network open and stat information), by the room the moved entries need: the game and the runners refuse a read past the end of the file (VODKA checks every DirectStorage read against the size it got at open; the game asserts on it);
+- reports the `.rpf` as bigger than it is (`NtQueryInformationFile`: standard, all, network open and stat information; `NtQueryDirectoryFile(Ex)`: directory listings such as `FindFirstFile`), by the room the moved entries need: the game and the runners refuse a read past the end of the file (VODKA checks every DirectStorage read against the size it got at open; the game asserts on it);
 - places each moved entry past the real end, at 1 MiB steps; this depends only on the real size;
-- once the game reads the archive's index, looks for the entry's record in the game's large memory blocks, stops as soon as it is found, and points it to the new place and size;
+- verifies the moved entries in its own thread, not in a game read; once the game reads the archive's index (the game reads it once and keeps the records of every entry of the archive, so a line of any part of the story is moved at that time), looks for the records in the game's large memory blocks, stops as soon as every one is found, and points them to their new place and size;
 - sends each read of the new place to the original entry (a valid range of the same length) and fills the buffer from the patch;
 - logs a read of the entry's original place (a copy of the record it did not move: that line plays in English), then looks through all memory once more.
 
-Memory: the search reads 256 KB at a time through `ReadProcessMemory` and frees its buffer; the mover thread sleeps the rest of the time. Only one archive may hold moved entries.
+Memory and time: the search reads 256 KB at a time through `ReadProcessMemory` and frees its buffer; the mover thread sleeps the rest of the time. The search looks up every moved entry at once (sorted keys behind a 64 Kbit filter) and a read finds its patches by binary search, so neither grows with the number of patches: `dll/tests/bench_move.c` measures both (1000 moved entries: all records moved in one pass of about 0.3 s over 1 GB, 1.9 µs per plain read, as with one). Only one archive may hold moved entries.
 
 Patch files are named `<scene id>-<kind>-<archive>-<offset in hex>.ftp`, for example `ch01-cs01-audio-story000-164af0000.ftp` (kinds: `audio` for a scene's bank, `lines` for a speech bank): the scene id (`ch<chapter>-cs<cutscene>`, or `ch<chapter>-m<mission>`) makes them easy to find, and the archive and offset make them unique.
 
