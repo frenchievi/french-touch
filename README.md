@@ -47,7 +47,7 @@ The dub is added scene by scene, in story order; scenes that are not dubbed yet 
 | Runner | Mods folder | Tested in game |
 |---|---|---|
 | [VODKA](https://github.com/skuza-oss/vodka) | `mods\` next to `vodka.exe` | Yes |
-| [LarpCity](https://github.com/larpcity/larp) | `mods\` in the `Larp` folder (next to `bin\`) | Yes |
+| [LarpCity](https://git.larpcity.xyz/larpcity/larp) | `mods\` in the `Larp` folder (next to `bin\`) | Yes |
 | [MiniXS](https://github.com/Androtim/MiniXS) | `%LOCALAPPDATA%\larp\mods` (MiniXS runs larp from there, not from its own folder) | Yes |
 | larp forks such as larp-amd | same layout as LarpCity | Not yet |
 
