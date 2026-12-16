@@ -10,6 +10,13 @@
 </p>
 
 <p align="center">
+  <img src="assets/progress.svg" alt="Story dubbed so far: about 1%" width="640"><br>
+  <b>Early days: only about 13 minutes of chapter 1 are dubbed. The rest of the game plays in English for now.</b>
+  <br>
+  <b>Début du projet : seulement ~13 minutes du chapitre 1 sont doublées. Le reste du jeu se joue en anglais pour le moment.</b>
+</p>
+
+<p align="center">
   <a href="https://github.com/frenchievi/french-touch/releases/latest"><img src="https://img.shields.io/github/v/release/frenchievi/french-touch?label=version&color=e0408a" alt="Latest version"></a>
   <a href="https://github.com/frenchievi/french-touch/releases"><img src="https://img.shields.io/github/downloads/frenchievi/french-touch/total?label=downloads&color=ff9a4d" alt="Downloads"></a>
   <a href="https://github.com/frenchievi/french-touch/actions/workflows/build.yml"><img src="https://github.com/frenchievi/french-touch/actions/workflows/build.yml/badge.svg" alt="Build"></a>
@@ -85,6 +92,8 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 | `text: unexpected code at image+...` | Different game build or another mod on the same function; subtitles stay official |
 
 ## Installation en français
+
+> **Le doublage n'en est qu'au début :** environ 13 minutes du chapitre 1 sont en français (à peu près 1 % de l'histoire). Le reste du jeu est en anglais pour l'instant.
 
 1. Télécharge `french-touch-<version>.zip` dans [Releases](../../releases/latest) et extrais-le où tu veux.
 2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier. Si ton runner n'est pas trouvé, colle le chemin de son dossier `mods`.
