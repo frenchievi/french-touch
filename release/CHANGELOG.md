@@ -2,6 +2,27 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.6.0 - The office lines
+
+Same scenes and subtitles as 0.5.0, with the lines spoken in the office before the parole interview now in French too. What each release contains: `docs/CONTENT.md`.
+
+### What's new
+
+- The five lines in the office before the parole interview are dubbed. The game plays them apart from the cutscene, from a bank of single lines, and the French ones are longer than the English: the mod now gives such a bank the room it needs, at the game's own sound quality.
+- The installer accepts the `mods` folder of any runner it does not find by itself.
+- For contributors and forks: `tools/rebuild_speech.py` dubs lines played from speech banks (`"lines"` in `scene.json`), and the mod handles hundreds of them without using more memory or time per read.
+
+### Known issues
+
+- The game cuts the last office line short when the cutscene starts, and the end of its last word is heard again at the start of the cutscene.
+- The robbery between the two parts of the interview, and the start of the boat conversation, stay in English: they are not recorded yet.
+- Tested in game on VODKA and LarpCity. On MiniXS, reports are welcome.
+- The larp forks (such as larp-amd) use the same mod loader and should work, but are not tested yet.
+
+### En bref
+
+Mêmes scènes et mêmes sous-titres que la 0.5.0, avec en plus les cinq répliques du bureau avant l'interview de libération conditionnelle, maintenant en français. L'installateur accepte le dossier `mods` de n'importe quel runner.
+
 ## 0.5.0 - Cleaner sound
 
 Same scenes and subtitles as 0.4.0, with their sound redone. What each release contains: `docs/CONTENT.md`.
