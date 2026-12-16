@@ -94,6 +94,7 @@ typedef struct {
     ULONGLONG src, src_len;   /* original range, that copy ops read from (same as off/len unless moved) */
     ULONGLONG dir;            /* moved entry: offset of the archive that lists it */
     int moved;
+    volatile LONG pinned;     /* moved entry the game read at its original place: no copy of its record moves any more */
     DWORD crc_orig, crc_new, nops;
     BYTE *ops, *ops_end;      /* raw ops, inside the loaded file */
     op_t *idx;                /* parsed ops, sorted by output offset */
@@ -463,28 +464,26 @@ static NTSTATUS NTAPI hook_dir_ex(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO
 }
 
 /* Called by hook_read on the archive with moved entries. */
-static volatile LONG all_moved;
+static ULONGLONG *dirs;                     /* the archives (inside the .rpf) that list moved entries */
+static int ndirs;
 
 static void watch_read(LONGLONG pos, ULONG length) {
-    for (int k = 0; k < nsrc && !all_moved; k++) {
-        patch_t *p = &patches[by_src[k]];
-        if ((p->state == 0 || p->state == 3) && (ULONGLONG)pos <= p->dir && p->dir < (ULONGLONG)pos + length) {
-            SetEvent(scan_ev);                  /* the index that lists it is being read */
-            break;
+    for (int k = 0; k < ndirs; k++)
+        if ((ULONGLONG)pos <= dirs[k] && dirs[k] < (ULONGLONG)pos + length) {
+            InterlockedExchange(&want_full, 1); /* an index is being read: a new copy of its records may follow */
+            SetEvent(scan_ev);
         }
-    }
     int lo = 0, hi = nsrc;                      /* first moved entry whose original place ends after pos */
     while (lo < hi) { int m = (lo + hi) / 2; const patch_t *p = &patches[by_src[m]]; if (p->src + p->src_len <= (ULONGLONG)pos) lo = m + 1; else hi = m; }
     for (int i = lo; i < nsrc; i++) {
         patch_t *p = &patches[by_src[i]];
         if (p->src >= (ULONGLONG)pos + length) break;
-        if (p->state == 1) {
-            if (InterlockedIncrement(&n_stale) <= 20)
-                logf_("%ls: the game read the entry's original place (+0x%llx, %lu bytes): a copy of its index record was not moved",
-                      p->name, (ULONGLONG)pos - p->src, length);
-            InterlockedExchange(&want_full, 1);
-            SetEvent(scan_ev);
-        }
+        /* the game found the entry through a copy of its record that was not moved, and now holds the original
+           layout: moving that copy now would send its next reads to the new entry with the old offsets */
+        if (p->state == 1) InterlockedIncrement(&n_stale);
+        if (p->state == 1 && !InterlockedExchange(&p->pinned, 1))
+            logf_("%ls: the game read the entry's original place (+0x%llx, %lu bytes) through a copy of its record that was not moved: "
+                  "that copy is left as it is, those reads stay in the original language", p->name, (ULONGLONG)pos - p->src, length);
     }
 }
 
@@ -503,14 +502,12 @@ static int want_cmp(const void *x, const void *y) {
 /* Every 8-byte aligned position of the read-write private memory, in regions of at least min_region bytes,
    until every moved entry has a record moved (stop_when_done). Read through ReadProcessMemory, so memory
    freed meanwhile only fails a read. */
-static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved) {
+static ULONGLONG scan_records(int *moved) {
     const SIZE_T CH = 256u << 10;
     ULONGLONG bytes = 0;
-    int left = 0;
-    for (int j = 0; j < nwants; j++) left += patches[wants[j].k].state == 3;
     MEMORY_BASIC_INFORMATION mi;
     for (BYTE *r = NULL; VirtualQuery(r, &mi, sizeof mi) == sizeof mi; r = (BYTE *)mi.BaseAddress + mi.RegionSize) {
-        if (mi.State != MEM_COMMIT || mi.Type != MEM_PRIVATE || mi.Protect != PAGE_READWRITE || mi.RegionSize < min_region) continue;
+        if (mi.State != MEM_COMMIT || mi.Type != MEM_PRIVATE || mi.Protect != PAGE_READWRITE) continue;
         if ((BYTE *)mi.AllocationBase == scan_buf || mi.AllocationBase == own_stack) continue;
         BYTE *base = (BYTE *)mi.BaseAddress, *end = base + mi.RegionSize;
         for (BYTE *a = base; a < end; a += CH) {
@@ -525,7 +522,7 @@ static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved)
                 while (lo < hi) { int m = (lo + hi) / 2; if (wants[m].key < r0) lo = m + 1; else hi = m; }
                 for (int j = lo; j < nwants && wants[j].key == r0; j++) {
                     patch_t *p = &patches[wants[j].k];
-                    if (p->state != 1 && p->state != 3) continue;
+                    if ((p->state != 1 && p->state != 3) || p->pinned) continue;
                     ULONGLONG rec[3]; memcpy(rec, scan_buf + i, 24);
                     if ((rec[1] & M40) != (p->src_len + 15) >> 4 || (rec[2] & M44) != p->src_len) continue;
                     ULONGLONG w[3] = { (rec[0] & ~M40) | ((p->off - p->dir) >> 4), (rec[1] & ~M40) | ((p->len + 15) >> 4),
@@ -533,40 +530,39 @@ static ULONGLONG scan_records(SIZE_T min_region, int stop_when_done, int *moved)
                     ULONGLONG cur[3]; SIZE_T g = 0;
                     if (ReadProcessMemory(GetCurrentProcess(), a + i, cur, 24, &g) && g == 24 && memcmp(cur, rec, 24) == 0 &&
                         WriteProcessMemory(GetCurrentProcess(), a + i, w, 24, &g) && g == 24) {
-                        left -= InterlockedExchange(&p->state, 1) == 3;
+                        InterlockedExchange(&p->state, 1);
                         (*moved)++;
                         if (*moved <= 20) logf_("%ls: index record at %p moved to 0x%llx, %llu bytes", p->name, a + i, p->off, p->len);
                     }
                     SecureZeroMemory(w, sizeof w);
                 }
             }
-            if (stop_when_done && !left) return bytes;
         }
     }
     return bytes;
 }
 
-static void scan(int full) {
+static void scan(void) {
     double t0 = now_ms();
     int nm = 0;
-    for (int k = 0; k < npatches; k++) nm += patches[k].moved && (patches[k].state == 1 || patches[k].state == 3);
+    for (int k = 0; k < npatches; k++) nm += patches[k].moved && (patches[k].state == 1 || patches[k].state == 3) && !patches[k].pinned;
     scan_buf = VirtualAlloc(NULL, (256u << 10) + 16 + 8192 + (SIZE_T)nm * sizeof(want_t), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!scan_buf || !nm) { if (scan_buf) VirtualFree(scan_buf, 0, MEM_RELEASE); scan_buf = NULL; return; }
     want_bits = scan_buf + (256u << 10) + 16;
     wants = (want_t *)(want_bits + 8192);
     nwants = 0;
     for (int k = 0; k < npatches; k++)
-        if (patches[k].moved && (patches[k].state == 1 || patches[k].state == 3)) {
+        if (patches[k].moved && (patches[k].state == 1 || patches[k].state == 3) && !patches[k].pinned) {
             ULONGLONG key = (patches[k].src - patches[k].dir) >> 4;
             wants[nwants].key = key; wants[nwants++].k = k;
             want_bits[(key >> 3) & 0x1FFF] |= (BYTE)(1 << (key & 7));
         }
     qsort(wants, nwants, sizeof *wants, want_cmp);
     int moved = 0;
-    ULONGLONG b = scan_records(full ? 0 : (64u << 20), !full, &moved);
+    ULONGLONG b = scan_records(&moved);
     VirtualFree(scan_buf, 0, MEM_RELEASE);
     scan_buf = NULL; wants = NULL; want_bits = NULL; nwants = 0;
-    logf_("scan of %llu MB%s: %d index record(s) moved, %.0f ms", b >> 20, full ? " (all memory)" : "", moved, now_ms() - t0);
+    logf_("scan of %llu MB: %d index record(s) moved, %.0f ms", b >> 20, moved, now_ms() - t0);
 }
 
 /* The game keeps an open archive's index decrypted in memory, one 24-byte record per entry:
@@ -589,17 +585,19 @@ static DWORD WINAPI mover(LPVOID unused) {
     }
     for (int k = 0, shown = 0; k < npatches; k++)
         if (patches[k].moved && patches[k].state == 3 && ++shown <= 20) logf_("%ls: will be served at 0x%llx", patches[k].name, patches[k].off);
-    int tries = 0;
-    for (;;) {
+    /* Each scan reads all the memory and moves every copy of the records it finds (about 1 s for 10 GB). It
+       runs when the game reads an index (once decrypted), then retries a few times while a record is missing. */
+    for (int tries = 0;;) {
         int left = 0;
         for (int k = 0; k < npatches; k++) left |= patches[k].moved && patches[k].state == 3;
-        InterlockedExchange(&all_moved, !left);
-        DWORD wait = !left ? INFINITE : tries == 0 ? 60000 : tries < 4 ? 15000 : 120000;
+        DWORD wait = !left || tries >= 8 ? INFINITE : tries == 0 ? 60000 : tries < 4 ? 15000 : 120000;
+        if (left && tries == 8) logf_("moved entries: index record not found after 8 scans, no more retries");
         DWORD w = WaitForSingleObject(scan_ev, wait);
-        if (w == WAIT_OBJECT_0 && left && tries == 0) Sleep(2000);     /* the index is being read: let it be decrypted */
-        if (!left && !InterlockedExchange(&want_full, 0)) continue;
-        scan(!left || tries % 3 == 2);
-        tries++;
+        if (w == WAIT_OBJECT_0) Sleep(2000);    /* the index is being read: let it be decrypted */
+        int index_read = InterlockedExchange(&want_full, 0);
+        if (!left && !index_read) continue;
+        scan();
+        if (left) tries++;
     }
     return 0;
 }
@@ -773,6 +771,13 @@ static void start(HMODULE self) {
     if (!by_off || !by_src) return;
     for (int k = 0; k < npatches; k++) if (patches[k].moved) by_src[nsrc++] = k;
     qsort(by_src, nsrc, sizeof *by_src, cmp_src);
+    dirs = HeapAlloc(GetProcessHeap(), 0, (SIZE_T)(nsrc + 1) * sizeof *dirs);
+    if (!dirs) return;
+    for (int i = 0; i < nsrc; i++) {
+        int seen = 0;
+        for (int j = 0; j < ndirs; j++) seen |= dirs[j] == patches[by_src[i]].dir;
+        if (!seen) dirs[ndirs++] = patches[by_src[i]].dir;
+    }
     qif = (NtQueryInformationFile_t)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
     orig_close = (NtClose_t)hook_syscall_stub("NtClose", (void *)hook_close);
     if (orig_close) orig_read = (NtReadFile_t)hook_syscall_stub("NtReadFile", (void *)hook_read);

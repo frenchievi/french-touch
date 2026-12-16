@@ -1,6 +1,8 @@
 /* Offline test of a moved entry (FTPATCH2 patch): fake sparse archive holding the original entry, the
-   game's index record of it in a large memory block (and a copy in a small one), then reads of the new
-   place the DLL gives the entry, the way the game and the runners read.
+   game's index record of it in a large memory block and a copy in a small one, then reads of the new
+   place the DLL gives the entry, the way the game and the runners read. Then the two cases seen in game:
+   a copy made when the index is read again (moved), and a copy the game used before it was moved (left as
+   it is, so the game keeps reading the original consistently).
    Usage: test_move <dll> <fake .rpf to create> <original entry> <expected entry> <patch .ftp> */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -70,14 +72,14 @@ int main(int argc, char **argv) {
     read_at(h, off - 65536, buf, 4096, &got);        /* first read of the archive: the DLL verifies the patch */
     read_at(h, dir, buf, 4096, &got);                /* the game reads the index: the DLL looks for the record */
     DWORD t0 = GetTickCount();
-    while (GetTickCount() - t0 < 30000 && (big[100] & 0xFFFFFFFFFFull) == ((off - dir) >> 4)) Sleep(100);
+    while (GetTickCount() - t0 < 30000 && ((big[100] & 0xFFFFFFFFFFull) == ((off - dir) >> 4) || small[3] != big[100])) Sleep(100);
     SIZE_T m1 = private_bytes();
     ULONGLONG v = dir + ((big[100] & 0xFFFFFFFFFFull) << 4), vlen = big[102] & 0xFFFFFFFFFFFull;
     printf("  record moved after %.1f s: 0x%llx, %llu bytes (stored %llu)\n", (GetTickCount() - t0) / 1000.0, v, vlen, (big[101] & 0xFFFFFFFFFFull) << 4);
     ok(vlen == nn && v >= (ULONGLONG)fsz.QuadPart && ((big[101] & 0xFFFFFFFFFFull) << 4) >= nn, "record points past the end of the archive, with the new size");
     if (fails) return 1;
     ok(big[97] == nb[0] && big[99] == nb[2] && big[103] == nb[0] && big[105] == nb[2] && (big[100] >> 40) == 0xff, "neighbours and high bits unchanged");
-    ok((small[3] & 0xFFFFFFFFFFull) == ((off - dir) >> 4), "copy in a small block left alone while no read needs it");
+    ok(small[3] == big[100] && small[5] == big[102] && small[0] == nb[0] && small[6] == nb[0], "copy in a small block moved by the same scan");
     printf("  (private memory: +%llu KB with the DLL loaded and the record moved)\n", (ULONGLONG)(m1 - m0) >> 10);
 
     {   /* the archive is reported big enough, whatever way its size is asked */
@@ -101,12 +103,22 @@ int main(int argc, char **argv) {
     /* 1. sync positional: the whole entry and a bit more, then a stream region */
     read_at(h, v, buf, nn + 5000, &got); check("sync, whole entry + 5000", buf, v, got, v, exp, nn);
     read_at(h, v + 0x3000, buf, 0x2345, &got); check("sync, inside", buf, v + 0x3000, got, v, exp, nn);
-    /* 2. the original place: unchanged, and the DLL then moves the copy it had left */
+    /* 2. the index read again: the copy it makes is moved */
+    /* written field by field: a copy on this stack would be moved by the scan too */
+    volatile ULONGLONG *late = malloc(3 * 8), *used = malloc(3 * 8);
+    late[0] = 0x0000ff0000000000ull | ((off - dir) >> 4); late[1] = (on + 15) >> 4; late[2] = on;
+    read_at(h, dir, buf, 4096, &got);
+    t0 = GetTickCount();
+    while (GetTickCount() - t0 < 15000 && late[0] != big[100]) Sleep(100);
+    ok(late[0] == big[100] && late[2] == big[102], "copy made after the index is read again moved");
+    /* 3. a copy the game used before it was moved: the original stays served, and that copy is never moved */
+    used[0] = 0x0000ff0000000000ull | ((off - dir) >> 4); used[1] = (on + 15) >> 4; used[2] = on;
     read_at(h, off, buf, 8192, &got);
     ok(got == 8192 && memcmp(buf, orig, 8192) == 0, "original place unchanged");
-    t0 = GetTickCount();
-    while (GetTickCount() - t0 < 10000 && (small[3] & 0xFFFFFFFFFFull) == ((off - dir) >> 4)) Sleep(100);
-    ok(small[3] == big[100] && small[5] == big[102] && small[0] == nb[0] && small[6] == nb[0], "copy moved after a read of the original place");
+    read_at(h, dir, buf, 4096, &got);                /* even when a scan runs after it */
+    Sleep(5000);
+    ok((used[0] & 0xFFFFFFFFFFull) == ((off - dir) >> 4) && (used[2] & 0xFFFFFFFFFFFull) == on,
+       "copy used at the original place left as it is");
     CloseHandle(h);
 
     /* 3. async, no buffering, auto-reset event; then without an event, across the end of the entry */

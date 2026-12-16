@@ -2,6 +2,29 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.6.1 - Office crash fix
+
+Same scenes and subtitles as 0.6.0, without the crash some players had at the office scene before the parole interview. Thanks to @ChouneFox for the report and the log (#2). What each release contains: `docs/CONTENT.md`.
+
+### State of the mod
+
+No new scenes for the moment: I am looking for a good way to work with voice actors. The latest releases brought features of the mod itself, and on that side it is now as far as it can go. I am really excited about this project, and you can still reach me on Fluxer: `frenchievi#5813`. Thanks, everyone, for the support!
+
+### What's new
+
+- No more crash when reaching the office scene at the end of the intro (#2). The game can keep more than one copy of the index entry of the office lines. On some setups, 0.6.0 pointed only one of them to the French lines, then changed the other one while the game was using it. The mod now updates every copy when the game starts, and leaves alone a copy the game is already using: at worst, that line stays in English.
+
+### Known issues
+
+- The game cuts the last office line short when the cutscene starts, and the end of its last word is heard again at the start of the cutscene.
+- The robbery between the two parts of the interview, and the start of the boat conversation, stay in English: they are not recorded yet.
+- Tested in game on VODKA (and 0.6.0 on LarpCity). On Linux (Proton) and MiniXS, reports are welcome.
+- The larp forks (such as larp-amd) use the same mod loader and should work, but are not tested yet.
+
+### En bref
+
+Même contenu que la 0.6.0, sans le plantage que certains avaient à la scène du bureau avant l'interview de libération conditionnelle. Merci à ChouneFox pour le signalement et le log (#2). Pas de nouvelles scènes pour l'instant : je cherche une bonne façon de travailler avec des comédiens.
+
 ## 0.6.0 - The office lines
 
 Same scenes and subtitles as 0.5.0, with the lines spoken in the office before the parole interview now in French too. What each release contains: `docs/CONTENT.md`.
