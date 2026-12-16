@@ -10,7 +10,7 @@ French Touch is a dub mod: a DLL (`dll/`) loaded by a runner rewrites, on the fl
 - Never commit game data or audio: banks, archives, extracted tracks, recordings, separations (see `.gitignore`). Patches ship as release assets only.
 - The official subtitle text stays local, outside the repo. Only our own French lines go in `scenes/<id>/subtitles.txt`.
 - No synthetic or cloned voices of the original actors, and no synthetic reverb: the echo of the French voice is computed from the game's own reverb tracks.
-- Everything in the repo is in English (code, comments, logs, docs), except the French install section of the README and the French line under the progress bar at its top. Comments are sparse.
+- Everything in the repo is in English (code, comments, logs, docs), except the French install section of the README and its short French lines (under the progress bar, under the runner table). Comments are sparse.
 - No personal data in the repo.
 - This is the reference French dub: external contributions are fixes only. Keep the code language-neutral and simple (see [docs/FORKING.md](docs/FORKING.md)).
 - Keep the DLL light: players already fight the runners' memory use. No copies of banks in memory, temporary buffers freed, no sweep of the game's memory beyond what a feature needs; measure the footprint when changing it (`test_move` prints it), and the cost with many patches (`dll/tests/bench_move.c`: it must not grow with their number).

@@ -58,7 +58,10 @@ The dub is added scene by scene, in story order; scenes that are not dubbed yet 
 | [MiniXS](https://github.com/Androtim/MiniXS) | `%LOCALAPPDATA%\larp\mods` (MiniXS runs larp from there, not from its own folder) | Yes |
 | larp forks such as larp-amd | same layout as LarpCity | Not yet |
 
-All of these use the same native loader, which comes from LarpCity, so the forks should work too. Reports are welcome.
+All of these use the same native loader, which comes from LarpCity, so the forks should work too.
+
+Other runners may run the mod too: feel free to try, and [open an issue](../../issues/new) to tell us which runner works.<br>
+*D'autres runners peuvent faire tourner le mod : n'hésite pas à essayer, et [ouvre une issue](../../issues/new) pour signaler un runner compatible.*
 
 ## Install
 
