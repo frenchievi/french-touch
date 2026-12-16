@@ -1,8 +1,35 @@
-# French Touch
+<p align="center">
+  <img src="assets/banner.png" alt="French Touch, le doublage français" width="100%">
+</p>
 
-[Download](../../releases/latest) · [Install](#install) · [Installation en français](#installation-en-français) · [How it works](#how-it-works) · [Documentation](#documentation)
+<h1 align="center">French Touch</h1>
 
-French Touch is a fan-made French dub for GTA VI on PC runners. Voice actors record the scenes, and a small native mod plays their voices in place of the English ones while the game runs.
+<p align="center">
+  <b>A fan-made French dub for GTA VI on PC runners.</b><br>
+  Voice actors record the scenes; a small native mod plays their voices while the game runs.
+</p>
+
+<p align="center">
+  <a href="https://github.com/frenchievi/french-touch/releases/latest"><img src="https://img.shields.io/github/v/release/frenchievi/french-touch?label=version&color=e0408a" alt="Latest version"></a>
+  <a href="https://github.com/frenchievi/french-touch/releases"><img src="https://img.shields.io/github/downloads/frenchievi/french-touch/total?label=downloads&color=ff9a4d" alt="Downloads"></a>
+  <a href="https://github.com/frenchievi/french-touch/actions/workflows/build.yml"><img src="https://github.com/frenchievi/french-touch/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-5b2a86" alt="License: GPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="docs/CONTENT.md"><img src="https://img.shields.io/badge/dubbed%20scenes-5-e0408a?style=for-the-badge" alt="Dubbed scenes: 5"></a>
+  <a href="CREDITS.md"><img src="https://img.shields.io/badge/voice%20actors-6-ff9a4d?style=for-the-badge" alt="Voice actors: 6"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/frenchievi/french-touch/releases/latest"><img src="https://img.shields.io/badge/Download-latest%20release-e0408a?style=for-the-badge" alt="Download the latest release"></a>
+  &nbsp;
+  <a href="#installation-en-français"><img src="https://img.shields.io/badge/Installation-en%20fran%C3%A7ais-5b2a86?style=for-the-badge" alt="Installation en français"></a>
+  &nbsp;
+  <a href="docs/CONTENT.md"><img src="https://img.shields.io/badge/What's-dubbed-ff9a4d?style=for-the-badge" alt="What is dubbed"></a>
+</p>
+
+<p align="center"><a href="#install">Install</a> · <a href="#installation-en-français">Installation en français</a> · <a href="#how-it-works">How it works</a> · <a href="#documentation">Documentation</a></p>
 
 **This repository contains no game files, code or assets. The mod changes nothing on disk: it builds the dubbed audio from the player's own game files, as the game reads them.** It is an unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
 
@@ -29,7 +56,7 @@ All of these use the same native loader, which comes from LarpCity, so the forks
 ## Install
 
 1. Download `french-touch-<version>.zip` from [Releases](../../releases/latest) and extract it anywhere.
-2. Double-click `install.cmd`. It lists the runners it finds on your PC; pick one, several, or paste a folder.
+2. Double-click `install.cmd`. It lists the runners it finds on your PC; pick one, several, or paste a folder. If your runner is not found, paste the path of its `mods` folder.
 3. Start the game as usual. If your launcher has a Mods page, check that `french-touch` is enabled.
 
 Manual install: copy the `mods` folder of the zip into your runner folder, or for MiniXS into `%LOCALAPPDATA%\larp` (see the table above). You should end up with:
@@ -60,7 +87,7 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 ## Installation en français
 
 1. Télécharge `french-touch-<version>.zip` dans [Releases](../../releases/latest) et extrais-le où tu veux.
-2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier.
+2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier. Si ton runner n'est pas trouvé, colle le chemin de son dossier `mods`.
 3. Lance le jeu comme d'habitude. Si ton launcher a une page Mods, vérifie que `french-touch` est activé.
 
 > **Le doublage suit l'histoire depuis le début.** Ce que contient chaque version : [docs/CONTENT.md](docs/CONTENT.md). Pour l'entendre, commence une nouvelle partie : déplace le dossier `data\7952987A\saves` de ton runner (par exemple `vodka\data\7952987A\saves` ou `Larp\data\7952987A\saves`) dans un endroit sûr, lance le jeu et profite. Remets le dossier ensuite pour retrouver ta progression.

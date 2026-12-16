@@ -47,6 +47,6 @@ Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.
 
 ## Releases
 
-`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release.
+`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release. The README badges for dubbed scenes and voice actors are typed by hand: update them when `scenes/` or the cast in `CREDITS.md` changes.
 
 Keep this file up to date when a rule, command or tool changes.

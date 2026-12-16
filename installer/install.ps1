@@ -1,7 +1,7 @@
 # Mod installer: copies mods\<name>.dll and mods\<name>\*.ftp, *.ftt into the mods folder of a game runner.
 # The name comes from the DLL shipped next to this script.
 #   install.cmd                    find runners on this PC and pick one
-#   install.cmd -Path "<folder>"   use this runner folder
+#   install.cmd -Path "<folder>"   use this runner folder, or the mods folder of any runner
 #   install.cmd -All               install into every runner found
 #   uninstall.cmd                  remove the mod (same options)
 param([string]$Path = '', [switch]$All, [switch]$Uninstall, [switch]$Yes, [switch]$List)
@@ -19,7 +19,12 @@ $appLarp = Join-Path $env:LOCALAPPDATA 'larp'
 
 function Get-Runner([string]$dir) {
     if (-not $dir) { return $null }
-    if ((Split-Path -Leaf $dir) -ieq 'mods') { return Get-Runner (Split-Path -Parent $dir) }
+    if ((Split-Path -Leaf $dir) -ieq 'mods') {
+        $r = Get-Runner (Split-Path -Parent $dir)
+        if ($r -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $r }
+        $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
+        return New-Runner 'mods folder' (Split-Path -Parent $dir) $dir   # a runner we do not know: trust its mods folder
+    }
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
     $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
     $has = { param($f) Test-Path -LiteralPath (Join-Path $dir $f) -PathType Leaf }
@@ -95,13 +100,15 @@ function Install-Mod($r) {
 function Read-Choice($found) {
     if ($found.Count -eq 1 -and $Yes) { return , $found }
     if ($found.Count -eq 0) {
-        Write-Host 'No runner found. Paste the folder of your runner (the one with vodka.exe, larp.exe or the MiniXS launcher):'
+        Write-Host 'No runner found. Paste the folder of your runner (the one with vodka.exe, larp.exe or the MiniXS launcher),'
+        Write-Host 'or the mods folder of your runner if it is not one of these:'
         $r = Get-Runner ((Read-Host '>').Trim('"', ' '))
-        if (-not $r) { throw 'no runner in that folder' }
+        if (-not $r) { throw 'no runner in that folder: paste the runner folder, or its mods folder' }
         return , @($r)
     }
     Write-Host 'Runners found:'
     for ($i = 0; $i -lt $found.Count; $i++) { Write-Host ('  {0}. {1,-26} {2}' -f ($i + 1), $found[$i].Name, $found[$i].Root) }
+    Write-Host 'Runner not in the list? Paste its folder, or its mods folder.'
     $prompt = if ($found.Count -eq 1) { 'Press Enter to use it, or paste another folder' } else { 'Number(s) separated by commas, A for all, or a folder path' }
     $ans = (Read-Host $prompt).Trim('"', ' ')
     if ($ans -ieq 'a' -or (-not $ans -and $found.Count -eq 1)) { return , $found }
@@ -110,7 +117,7 @@ function Read-Choice($found) {
             $n = [int]$_; if ($n -lt 1 -or $n -gt $found.Count) { throw "no runner number $n" }; $found[$n - 1] })
     }
     $r = Get-Runner $ans
-    if (-not $r) { throw 'no runner in that folder' }
+    if (-not $r) { throw 'no runner in that folder: paste the runner folder, or its mods folder' }
     return , @($r)
 }
 
@@ -118,7 +125,7 @@ try {
     Write-Host "$Name $(if ($Uninstall) { 'uninstaller' } else { 'installer' })`n"
     if ($Path) {
         $r = Get-Runner $Path
-        if (-not $r) { throw "no runner found in $Path (looked for vodka.exe, larp.exe, bin\larp.exe, the MiniXS launcher, or $appLarp)" }
+        if (-not $r) { throw "no runner found in $Path (looked for vodka.exe, larp.exe, bin\larp.exe, the MiniXS launcher, or $appLarp; a mods folder is also accepted)" }
         $targets = @($r)
     } else {
         Write-Host 'Looking for runners...'
