@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="docs/CONTENT.md"><img src="https://img.shields.io/badge/dubbed%20scenes-6-e0408a?style=for-the-badge" alt="Dubbed scenes: 6"></a>
-  <a href="CREDITS.md"><img src="https://img.shields.io/badge/voice%20actors-6-ff9a4d?style=for-the-badge" alt="Voice actors: 6"></a>
+  <a href="CREDITS.md"><img src="https://img.shields.io/badge/voice%20actors-7-ff9a4d?style=for-the-badge" alt="Voice actors: 7"></a>
 </p>
 
 <p align="center">

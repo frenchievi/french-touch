@@ -8,8 +8,9 @@
 | Lucia Caminos | Trixy ([TikTok](https://www.tiktok.com/@xo_trixy)) |
 | Agent de Police #1 | Grégory Lerigab ([TikTok](https://www.tiktok.com/@gregorylerigab)) |
 | Stefanie Gates | Nahla |
-| Calvin Hampton (Cal) | Yann Abiven ([TikTok](https://www.tiktok.com/@yann.abiven)) |
-| Donald Carter (Donnie) | Akim Belkheir ([TikTok](https://www.tiktok.com/@shunrik)) |
+| Calvin (Cal) Hampton | Yann Abiven ([TikTok](https://www.tiktok.com/@yann.abiven)) |
+| Donald (Donnie) Carter | Akim Belkheir ([TikTok](https://www.tiktok.com/@shunrik)) |
+| Brian Heder | William Estival ([TikTok](https://www.tiktok.com/@william.estival)) |
 
 ## Contributors
 | Role | Contributor |
