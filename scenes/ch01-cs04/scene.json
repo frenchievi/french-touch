@@ -1,0 +1,24 @@
+{
+ "id": "ch01-cs04",
+ "description": "Brian joins Jason on the roof after the first mission, chapter 1 (story000); dubbed from 2:42 to the end",
+ "game_version": "Xbox Series v1.0.2.1",
+ "rpf": "pack/story000/story000.rpf",
+ "bank_offset": "0x1693cb000",
+ "bank_size": 9231168,
+ "bank_crc32": "f8d7853f",
+ "tracks": {
+  "voice": 0,
+  "echo": [1, 2],
+  "music": [],
+  "sfx": [],
+  "audio_description": 3
+ },
+ "dubs": [
+  {"file": "input/ch01-cs04/house_brian.mp3", "segments": "segments_house_brian.json"}
+ ],
+ "echo": "replace",
+ "preview": [160, 230],
+ "subtitles": {
+  "edits": "subtitles.txt"
+ }
+}

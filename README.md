@@ -11,9 +11,9 @@
 
 <p align="center">
   <img src="assets/progress.svg" alt="Story dubbed so far: about 1%" width="640"><br>
-  <b>Early days: only about 13 minutes of chapter 1 are dubbed. The rest of the game plays in English for now.</b>
+  <b>Early days: only about 14 minutes of chapter 1 are dubbed. The rest of the game plays in English for now.</b>
   <br>
-  <b>Début du projet : seulement ~13 minutes du chapitre 1 sont doublées. Le reste du jeu se joue en anglais pour le moment.</b>
+  <b>Début du projet : seulement ~14 minutes du chapitre 1 sont doublées. Le reste du jeu se joue en anglais pour le moment.</b>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/CONTENT.md"><img src="https://img.shields.io/badge/dubbed%20scenes-5-e0408a?style=for-the-badge" alt="Dubbed scenes: 5"></a>
+  <a href="docs/CONTENT.md"><img src="https://img.shields.io/badge/dubbed%20scenes-6-e0408a?style=for-the-badge" alt="Dubbed scenes: 6"></a>
   <a href="CREDITS.md"><img src="https://img.shields.io/badge/voice%20actors-6-ff9a4d?style=for-the-badge" alt="Voice actors: 6"></a>
 </p>
 
@@ -96,7 +96,7 @@ The mod writes `mods\french-touch.log`. Attach it to any [issue](../../issues).
 
 ## Installation en français
 
-> **Le doublage n'en est qu'au début :** environ 13 minutes du chapitre 1 sont en français (à peu près 1 % de l'histoire). Le reste du jeu est en anglais pour l'instant.
+> **Le doublage n'en est qu'au début :** environ 14 minutes du chapitre 1 sont en français (à peu près 1 % de l'histoire). Le reste du jeu est en anglais pour l'instant.
 
 1. Télécharge `french-touch-<version>.zip` dans [Releases](../../releases/latest) et extrais-le où tu veux.
 2. Double-clique sur `install.cmd`. Il liste les runners trouvés sur ton PC (VODKA, LarpCity, MiniXS…) : choisis-en un, plusieurs, ou colle le chemin d'un dossier. Si ton runner n'est pas trouvé, colle le chemin de son dossier `mods`.
