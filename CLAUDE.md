@@ -10,7 +10,7 @@ French Touch is a dub mod: a DLL (`dll/`) loaded by a runner rewrites, on the fl
 - Never commit game data or audio: banks, archives, extracted tracks, recordings, separations (see `.gitignore`). Patches ship as release assets only.
 - The official subtitle text stays local, outside the repo. Only our own French lines go in `scenes/<id>/subtitles.txt`.
 - No synthetic or cloned voices of the original actors, and no synthetic reverb: the echo of the French voice is computed from the game's own reverb tracks.
-- Everything in the repo is in English (code, comments, logs, docs), except the French install section of the README and its short French lines (under the progress bar, under the runner table). Comments are sparse.
+- Everything in the repo is in English (code, comments, logs, docs), except the top of the README, which is in French (addressing players with "vous") above a short English section. Keep the README short: details go to `docs/` and help to the Discord. Comments are sparse.
 - No personal data in the repo.
 - This is the reference French dub: external contributions are fixes only. Keep the code language-neutral and simple (see [docs/FORKING.md](docs/FORKING.md)).
 - Keep the DLL light: players already fight the runners' memory use. No copies of banks in memory, temporary buffers freed, no sweep of the game's memory beyond what a feature needs; measure the footprint when changing it (`test_move` prints it), and the cost with many patches (`dll/tests/bench_move.c`: it must not grow with their number).
@@ -47,6 +47,6 @@ Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.
 
 ## Releases
 
-`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release. The README badges for dubbed scenes and voice actors are typed by hand: update them when `scenes/` or the cast in `CREDITS.md` changes. So is the progress bar (`assets/progress.svg`, and the minutes and percentage in the README, in English and in French): an estimate of the dubbed share of the story's dialogue, to update when scenes are added.
+`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release. The progress bar is typed by hand (`assets/progress.svg`, and the minutes in the README, in the French part and in the English section): an estimate of the dubbed share of the story's dialogue, to update when scenes are added.
 
 Keep this file up to date when a rule, command or tool changes.
