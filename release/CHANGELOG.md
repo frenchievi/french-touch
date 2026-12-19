@@ -2,6 +2,27 @@
 
 `scripts/package_release.ps1` copies the section of the version it packages into the release notes. Keep the heading format: `## <version> - <title>`.
 
+## 0.6.2 - The rooftop
+
+One new scene: after the first mission, Brian joins Jason on the roof. What each release contains: `docs/CONTENT.md`.
+
+### State of the mod
+
+The mod now has a Discord server: news, help and voice actor castings are there. Join us: https://discord.gg/5GrSkdyaMS
+
+### What's new
+
+- The rooftop scene after the fishing mission is dubbed, from Brian's arrival to the end, with French subtitles.
+
+### Known issues
+
+- Some parts of the dubbed scenes stay in English (the robbery between the two parts of the interview, the start of the boat conversation): they are not recorded yet.
+- The last office line before the interview is cut short when the cutscene starts.
+
+### En bref
+
+Une nouvelle scène : après la première mission, Brian rejoint Jason sur le toit, en français avec ses sous-titres. Le mod a maintenant son serveur Discord : https://discord.gg/5GrSkdyaMS
+
 ## 0.6.1 - Office crash fix
 
 Same scenes and subtitles as 0.6.0, without the crash some players had at the office scene before the parole interview. Thanks to @ChouneFox for the report and the log (#2). What each release contains: `docs/CONTENT.md`.

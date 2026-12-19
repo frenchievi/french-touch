@@ -4,6 +4,7 @@ The dub is added scene by scene, in story order. Scenes that are not dubbed yet 
 
 | Release | Dubbed | Subtitles |
 |---|---|---|
+| 0.6.2 | Same as 0.6.1, plus the rooftop scene after the fishing mission, from Brian's arrival to the end | French, adapted to the dub |
 | 0.6.1 | Same as 0.6.0 | Same as 0.6.0 |
 | 0.6.0 | Same as 0.5.0, plus the five lines in the office before the parole interview | Same as 0.5.0 |
 | 0.5.0 | Same as 0.4.0, with cleaner sound | Same as 0.4.0 |

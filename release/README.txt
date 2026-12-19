@@ -9,6 +9,7 @@ Dubbed in this version:
   - first in-engine cutscene, whole
   - the parole interview, before and after the robbery
   - in the fishing mission, the end of the boat conversation and the scene with the gun
+  - after the fishing mission, Brian joins Jason on the roof
   all with French subtitles matching the dub
 
 Game version: Xbox Series build v1.0.2.1, run on PC with a runner that loads native
