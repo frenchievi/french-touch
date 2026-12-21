@@ -4,14 +4,18 @@ The encoder picks its mode per packet: CELT full band at high bitrates, like the
 hybrid where a page leaves only a few kb/s. The runners decode with libopus (VODKA: libopus 1.5.2), which
 plays every mode.
 
-libopus-0.dll is looked up in OPUS_DLL_DIR (default: the MSYS2 MINGW64 bin folder).
+On Windows, libopus-0.dll is looked up in OPUS_DLL_DIR (default: the MSYS2 MINGW64 bin folder); elsewhere, the
+system libopus (libopus0 on Debian).
 """
-import ctypes, os
+import ctypes, ctypes.util, os
 import numpy as np
 
-_DIR = os.environ.get('OPUS_DLL_DIR', r'C:\msys64\mingw64\bin')
-os.add_dll_directory(_DIR)
-lib = ctypes.CDLL(os.path.join(_DIR, 'libopus-0.dll'))
+if os.name == 'nt':
+    _DIR = os.environ.get('OPUS_DLL_DIR', r'C:\msys64\mingw64\bin')
+    os.add_dll_directory(_DIR)
+    lib = ctypes.CDLL(os.path.join(_DIR, 'libopus-0.dll'))
+else:
+    lib = ctypes.CDLL(ctypes.util.find_library('opus') or 'libopus.so.0')
 lib.opus_encoder_create.restype = ctypes.c_void_p
 lib.opus_encoder_create.argtypes = [ctypes.c_int32, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
 lib.opus_encode.restype = ctypes.c_int32
