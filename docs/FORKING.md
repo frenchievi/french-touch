@@ -22,4 +22,4 @@ Bank offsets, CRCs and track roles describe the game, not the language, so they 
 
 ## Limits
 
-Two dub mods cannot run at the same time: both hook the same function, and the second one logs `hook skipped` and stays off.
+Two dub mods, or a dub mod and a security product or a runner that hooks the same `ntdll` function, can run at the same time: when the function already starts with a rel32 jump (`E9`, as ESET's `ebehmoni.dll` does on `NtClose` or the runner's relay hooks do), the DLL chains on top of it, rewriting only the first 5 bytes and calling the other hook through its trampoline (the log says `hook chained successfully` and shows the hops). Any other prologue is refused (`hook skipped`) and the mod stays off.

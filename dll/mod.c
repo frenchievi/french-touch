@@ -25,6 +25,7 @@
 #include <winternl.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <wchar.h>
 
 #ifndef FT_VERSION
@@ -603,7 +604,7 @@ static DWORD WINAPI mover(LPVOID unused) {
 }
 
 /* ------------------------------------------------------------------ hooks */
-static volatile LONG n_patched_reads, n_pending, n_apc_skipped;
+static volatile LONG n_patched_reads, n_pending, n_apc_skipped, first_bank_logged;
 
 static int overlaps(int g, LONGLONG pos, ULONG length) {
     const int *o = by_off;
@@ -648,6 +649,9 @@ static void apply(int g, LONGLONG pos, BYTE *buf, ULONG_PTR got, int pending) {
             ok = op_bytes(p, o, (DWORD)(s - o->w), (DWORD)(e - s), buf + (p->off + s - (ULONGLONG)pos), !p->moved);
         }
         if (!ok) logf_("%ls: could not read original bytes for a read at +0x%llx", p->name, ra);
+        if (InterlockedExchange(&first_bank_logged, 1) == 0)
+            logf_("audio hook active: first read of a patched bank intercepted (%ls in %ls, range +0x%llx, %llu bytes%s)",
+                  p->name, groups[p->group].rpf, ra, rb - ra, pending ? ", async" : "");
         LONG n = InterlockedIncrement(&p->hits);
         InterlockedIncrement(&n_patched_reads);
         if (n <= 200)
@@ -719,31 +723,134 @@ static NTSTATUS NTAPI hook_close(HANDLE h) {
     return orig_close(h);
 }
 
-/* Overwrites an ntdll syscall stub (mov r10,rcx; mov eax,SSN ...) with a jump to our hook.
-   The returned trampoline performs the original syscall. */
+static void log_bytes(const char *name, const char *what, const BYTE *p, int n) {
+    char hx[64]; int k = 0;
+    for (int i = 0; i < n && k + 4 < (int)sizeof hx; i++)
+        k += _snprintf(hx + k, sizeof hx - k, "%s%02x", i ? " " : "", p[i]);
+    logf_("%s %s: %s", name, what, hx);
+}
+
+/* "module+0xoffset" of an address, for the log. */
+static void module_of(const void *addr, char *out, size_t cap) {
+    HMODULE m = NULL;
+    char path[MAX_PATH];
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)addr, &m) && m && GetModuleFileNameA(m, path, MAX_PATH))
+        _snprintf(out, cap, "%s+0x%llx", path, (unsigned long long)((const BYTE *)addr - (const BYTE *)m));
+    else
+        _snprintf(out, cap, "unknown module");
+}
+
+static int readable(const void *a) {
+    MEMORY_BASIC_INFORMATION mi;
+    return VirtualQuery(a, &mi, sizeof mi) && mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+}
+
+/* Follows the jumps of another mod's hook from `at`, for the log: E9 rel32, FF 25 [absolute]. */
+static void log_chain(const char *name, const BYTE *at, int depth) {
+    if (depth > 3 || !readable(at)) return;
+    log_bytes(name, depth == 1 ? "existing hook target" : "hop", at, 16);
+    if (at[0] == 0xE9) {
+        int32_t r; memcpy(&r, at + 1, 4);
+        const BYTE *t = at + 5 + r; char w[320]; module_of(t, w, sizeof w);
+        logf_("%s hop: E9 -> %p (%s)", name, t, w);
+        log_chain(name, t, depth + 1);
+    } else if (at[0] == 0xFF && at[1] == 0x25) {
+        const BYTE *t; memcpy(&t, at + 6, 8); char w[320]; module_of(t, w, sizeof w);
+        logf_("%s hop: jmp [%p] -> %p (%s)", name, (const void *)(at + 6), t, w);
+        log_chain(name, t, depth + 1);
+    }
+}
+
+/* Overwrites the start of an ntdll function with a jump to our hook, and returns the trampoline that
+   continues the original function:
+   - untouched syscall stub (mov r10,rcx; mov eax,SSN ...): the trampoline performs the syscall itself;
+   - function already hooked by another mod with a rel32 jump (E9): only its 5 bytes are replaced (the
+     other mod's trampoline may resume at function+5); E9 -> our stub near ntdll -> our hook, and our
+     trampoline jumps to the other mod's target, so both hooks run in a chain, ours first. */
 static void *hook_syscall_stub(const char *name, void *hook) {
     BYTE *p = (BYTE *)GetProcAddress(GetModuleHandleA("ntdll.dll"), name);
     if (!p) { logf_("error: %s not found", name); return NULL; }
-    if (!(p[0] == 0x4C && p[1] == 0x8B && p[2] == 0xD1 && p[3] == 0xB8)) {
+    log_bytes(name, "before hook", p, 16);
+    int chained = p[0] == 0xE9;
+    if (!chained && !(p[0] == 0x4C && p[1] == 0x8B && p[2] == 0xD1 && p[3] == 0xB8)) {
         logf_("error: %s already modified (%02x %02x %02x %02x), is another mod hooking file reads? hook skipped",
               name, p[0], p[1], p[2], p[3]);
         return NULL;
     }
-    DWORD ssn = *(DWORD *)(p + 4);
-    static BYTE *page; static int used;
-    if (!page) page = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!page || used + 16 > 4096) return NULL;
-    BYTE *tr = page + used; used += 16;     /* one page holds every trampoline */
-    BYTE stub[] = { 0x4C, 0x8B, 0xD1, 0xB8, 0, 0, 0, 0, 0x0F, 0x05, 0xC3 };
-    memcpy(stub + 4, &ssn, 4);
-    memcpy(tr, stub, sizeof stub);
+    DWORD ssn = 0;
+    BYTE *tr = NULL, *next = NULL, *stub = NULL;
+    if (chained) {
+        int32_t rel32; memcpy(&rel32, p + 1, 4);
+        next = p + 5 + rel32;
+        char where[320]; module_of(next, where, sizeof where);
+        logf_("%s already hooked (E9 at %p): rel32 %ld (0x%08lx), next target %p (%s)",
+              name, p, (long)rel32, (unsigned long)(DWORD)rel32, next, where);
+        log_chain(name, next, 1);
+        /* A page within rel32 reach of the function: the 5-byte E9 we write needs one, and stopping at 5
+           bytes leaves the other mod's bytes from function+5 on untouched. Each hook takes two 16-byte
+           slots: the stub the E9 lands in, and the trampoline that calls the other mod's target. */
+        static BYTE *chain_page; static int chain_used;
+        if (!chain_page) chain_page = near_page(p, 0x1000);
+        if (!chain_page || chain_used + 32 > 4096) {
+            logf_("error: %s: no executable page within 2 GB, hook skipped", name);
+            return NULL;
+        }
+        stub = chain_page + chain_used; tr = stub + 16; chain_used += 32;
+        LONGLONG d = (LONGLONG)stub - (LONGLONG)(p + 5);
+        if (d < -0x7fffffffLL || d > 0x7fffffffLL) {
+            logf_("error: %s: stub %p out of rel32 range of %p, hook skipped", name, stub, p);
+            return NULL;
+        }
+        BYTE absjmp[14] = { 0xFF, 0x25, 0, 0, 0, 0 };
+        void *h = hook, *nxt = next;
+        memcpy(absjmp + 6, &h, 8); memcpy(stub, absjmp, sizeof absjmp);   /* stub -> our hook */
+        memcpy(absjmp + 6, &nxt, 8); memcpy(tr, absjmp, sizeof absjmp);  /* trampoline -> other mod's target */
+        FlushInstructionCache(GetCurrentProcess(), stub, 32);
+        logf_("%s stub at %p (%.1f MB from %s), trampoline at %p -> existing hook %p", name, stub,
+              (d < 0 ? -d : d) / 1048576.0, name, tr, next);
+    } else {
+        ssn = *(DWORD *)(p + 4);
+        static BYTE *page; static int used;
+        if (!page) {
+            page = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (!page) { logf_("error: trampoline page: VirtualAlloc failed (error %lu), %s skipped", name, GetLastError()); return NULL; }
+        }
+        if (used + 16 > 4096) { logf_("error: %s: trampoline page full, hook skipped", name); return NULL; }
+        tr = page + used; used += 16;          /* one page holds every syscall trampoline */
+        BYTE stub_code[] = { 0x4C, 0x8B, 0xD1, 0xB8, 0, 0, 0, 0, 0x0F, 0x05, 0xC3 };
+        memcpy(stub_code + 4, &ssn, 4);
+        memcpy(tr, stub_code, sizeof stub_code);
+    }
+    DWORD old;
+    if (chained) {
+        int32_t rel = (int32_t)((BYTE *)stub - (p + 5));
+        BYTE j5[5] = { 0xE9, 0, 0, 0, 0 };
+        memcpy(j5 + 1, &rel, 4);
+        if (!VirtualProtect(p, sizeof j5, PAGE_EXECUTE_READWRITE, &old)) {
+            logf_("error: %s: VirtualProtect failed (error %lu), hook skipped", name, GetLastError());
+            return NULL;
+        }
+        memcpy(p, j5, sizeof j5);
+        if (!VirtualProtect(p, sizeof j5, old, &old))
+            logf_("warning: %s: restoring protection failed (error %lu)", name, GetLastError());
+        FlushInstructionCache(GetCurrentProcess(), p, sizeof j5);
+        log_bytes(name, "after hook", p, 16);
+        logf_("%s hook chained successfully (french-touch %p -> %p)", name, hook, next);
+        return tr;
+    }
     BYTE jmp[14] = { 0xFF, 0x25, 0, 0, 0, 0 };
     memcpy(jmp + 6, &hook, 8);
-    DWORD old;
-    if (!VirtualProtect(p, sizeof jmp, PAGE_EXECUTE_READWRITE, &old)) return NULL;
+    if (!VirtualProtect(p, sizeof jmp, PAGE_EXECUTE_READWRITE, &old)) {
+        logf_("error: %s: VirtualProtect failed (error %lu), hook skipped", name, GetLastError());
+        return NULL;
+    }
     memcpy(p, jmp, sizeof jmp);
-    VirtualProtect(p, sizeof jmp, old, &old);
+    if (!VirtualProtect(p, sizeof jmp, old, &old))
+        logf_("warning: %s: restoring protection failed (error %lu)", name, GetLastError());
     FlushInstructionCache(GetCurrentProcess(), p, sizeof jmp);
+    FlushInstructionCache(GetCurrentProcess(), tr, 16);
+    log_bytes(name, "after hook", p, 16);
     logf_("hooked %s (ssn=%lu)", name, ssn);
     return tr;
 }
