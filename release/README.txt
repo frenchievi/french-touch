@@ -13,16 +13,18 @@ Dubbed in this version:
   all with French subtitles matching the dub
 
 Game version: Xbox Series build v1.0.2.1, run on PC with a runner that loads native
-mods (VODKA, LarpCity and its forks, MiniXS). On any other game version the mod turns
-itself off and the game stays in English.
+mods from a "mods" folder (VODKA, LarpCity, Tequila, Mandy, vodka-continued and most
+others; the list is in docs/RUNNERS.md on GitHub). On any other game version the mod
+turns itself off and the game stays in English.
 
 Install
 -------
 1. Extract the whole zip anywhere.
-2. Double-click install.cmd and pick your runner from the list.
-   (Or copy the "mods" folder of this zip into your runner's folder by hand:
-    VODKA: next to vodka.exe; LarpCity: the Larp folder;
-    MiniXS: %LOCALAPPDATA%\larp, where MiniXS keeps its mods.)
+2. Double-click install.cmd and, in the window that opens, choose your runner's
+   folder (where its .exe is) or its mods folder. The installer remembers it:
+   to update, run the new install.cmd and press Enter.
+   (Or copy the "mods" folder of this zip into your runner's folder by hand.
+    MiniXS keeps its mods in %LOCALAPPDATA%\larp\mods: choose that folder.)
 3. Start the game as usual. If your launcher has a Mods page, check that
    french-touch is enabled.
 
@@ -53,8 +55,10 @@ Remplace les voix anglaises de certaines scènes par un doublage français enreg
 par des comédiens, avec des sous-titres adaptés. Aucun fichier du jeu n'est modifié. Les scènes pas encore doublées
 restent en anglais.
 
-Installation : extrais tout le zip, double-clique sur install.cmd et choisis ton
-runner (VODKA, LarpCity, MiniXS...). Lance ensuite le jeu comme d'habitude ; si ton
+Installation : extrais tout le zip, double-clique sur install.cmd et, dans la
+fenêtre qui s'ouvre, choisis le dossier de ton runner (celui de son .exe) ou son
+dossier mods. L'installateur s'en souvient : pour une mise à jour, lance le nouvel
+install.cmd et appuie sur Entrée. Lance ensuite le jeu comme d'habitude ; si ton
 launcher a une page Mods, vérifie que french-touch est activé.
 
 Le doublage suit l'histoire depuis le début. Pour l'entendre, commence

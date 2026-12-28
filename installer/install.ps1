@@ -1,68 +1,104 @@
 # Mod installer: copies mods\<name>.dll and mods\<name>\*.ftp, *.ftt into the mods folder of a game runner.
-# The name comes from the DLL shipped next to this script.
-#   install.cmd                    find runners on this PC and pick one
-#   install.cmd -Path "<folder>"   use this runner folder, or the mods folder of any runner
-#   install.cmd -All               install into every runner found
-#   uninstall.cmd                  remove the mod (same options)
-param([string]$Path = '', [switch]$All, [switch]$Uninstall, [switch]$Yes, [switch]$List)
+# The name comes from the DLL shipped next to this script. No runner is known by name: the player picks the
+# runner's folder or its mods folder in a Windows folder dialog, and the installer remembers it for updates.
+#   install.cmd                    update the folders used before, or pick one
+#   install.cmd -Path "<folder>"   use this runner folder or mods folder
+#   install.cmd -New               pick another folder even if some are remembered
+#   install.cmd -List              show the remembered folders
+#   uninstall.cmd                  remove the mod from the remembered folders (or a picked one)
+param([string]$Path = '', [switch]$New, [switch]$Uninstall, [switch]$Yes, [switch]$List)
 $ErrorActionPreference = 'Stop'
 $payload = Join-Path $PSScriptRoot 'mods'
 $dll = Get-ChildItem -LiteralPath $payload -Filter *.dll -File -ErrorAction SilentlyContinue | Select-Object -First 1
 $Name = if ($dll) { $dll.BaseName } else { '' }
+$memory = Join-Path $env:LOCALAPPDATA "$Name\installs.txt"
 
-function New-Runner($name, $root, $mods) {
-    [pscustomobject]@{ Name = $name; Root = $root; Mods = $mods }
+function Get-Remembered {
+    if (-not (Test-Path -LiteralPath $memory)) { return @() }
+    @(Get-Content -LiteralPath $memory | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique)
 }
 
-# MiniXS runs larp from the user profile: its mods live in %LOCALAPPDATA%\larp\mods, not next to the launcher.
-$appLarp = Join-Path $env:LOCALAPPDATA 'larp'
+function Save-Remembered([string[]]$dirs) {
+    New-Item -ItemType Directory -Force (Split-Path -Parent $memory) | Out-Null
+    Set-Content -LiteralPath $memory -Value @($dirs | Select-Object -Unique) -Encoding UTF8
+}
 
-function Get-Runner([string]$dir) {
-    if (-not $dir) { return $null }
-    if ((Split-Path -Leaf $dir) -ieq 'mods') {
-        $r = Get-Runner (Split-Path -Parent $dir)
-        if ($r -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $r }
-        $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
-        return New-Runner 'mods folder' (Split-Path -Parent $dir) $dir   # a runner we do not know: trust its mods folder
+function Select-Folder([string]$title) {
+    try {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class FolderDialog {
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog { }
+    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileDialog {
+        [PreserveSig] int Show(IntPtr parent);
+        void SetFileTypes(uint n, IntPtr specs);
+        void SetFileTypeIndex(uint i);
+        void GetFileTypeIndex(out uint i);
+        void Advise(IntPtr sink, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint fos);
+        void GetOptions(out uint fos);
+        void SetDefaultFolder(IShellItem si);
+        void SetFolder(IShellItem si);
+        void GetFolder(out IShellItem si);
+        void GetCurrentSelection(out IShellItem si);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void GetResult(out IShellItem si);
     }
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem {
+        void BindToHandler(IntPtr bc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+        void GetParent(out IShellItem si);
+        [PreserveSig] int GetDisplayName(uint sigdn, out IntPtr name);
+    }
+    [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+
+    public static string Pick(string title) {
+        IFileDialog d = (IFileDialog)new FileOpenDialog();
+        try {
+            d.SetOptions(0x20 | 0x40 | 0x800 | 0x8);   // pick folders, file system only, path must exist, keep cwd
+            d.SetTitle(title);
+            if (d.Show(GetConsoleWindow()) != 0) return null;
+            IShellItem si; d.GetResult(out si);
+            IntPtr p;
+            if (si.GetDisplayName(0x80058000, out p) != 0) return null;   // SIGDN_FILESYSPATH
+            try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); }
+        } finally { Marshal.ReleaseComObject(d); }
+    }
+}
+'@
+        return [FolderDialog]::Pick($title)
+    } catch {
+        Write-Host "The folder window could not open ($($_.Exception.Message)). Paste the folder instead:"
+        return (Read-Host '>').Trim('"', ' ')
+    }
+}
+
+# The mods folder for a folder the player picked: the folder itself if it is a mods folder, its mods
+# subfolder, or a new mods folder next to the runner's executable.
+function Resolve-Mods([string]$dir) {
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { throw "folder not found: $dir" }
     $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
-    $has = { param($f) Test-Path -LiteralPath (Join-Path $dir $f) -PathType Leaf }
-    $hasLike = { param($f) [bool](Get-ChildItem -LiteralPath $dir -Filter $f -File -ErrorAction SilentlyContinue | Select-Object -First 1) }
-    if ($dir -ieq $appLarp) { return New-Runner 'MiniXS (larp in AppData)' $dir (Join-Path $dir 'mods') }
-    if (& $has 'vodka.exe') { return New-Runner 'VODKA' $dir (Join-Path $dir 'mods') }
-    if ((& $hasLike 'MiniVI-Launcher*.exe') -or (& $hasLike 'MiniXS*.exe')) { return New-Runner 'MiniXS' $dir (Join-Path $appLarp 'mods') }
-    if (& $has 'bin\MiniXS.exe') { return Get-Runner (Join-Path $dir 'bin') }
-    if (& $has 'bin\larp.exe') { return New-Runner 'LarpCity (or a larp fork)' $dir (Join-Path $dir 'mods') }
-    if (& $has 'larp.exe') {
-        if ((Split-Path -Leaf $dir) -ieq 'bin') { return Get-Runner (Split-Path -Parent $dir) }
-        return New-Runner 'larp' $dir (Join-Path $dir 'mods')
+    $leaf = Split-Path -Leaf $dir
+    if ($leaf -ieq $Name -and (Split-Path -Leaf (Split-Path -Parent $dir)) -ieq 'mods') { return Split-Path -Parent $dir }
+    if ($leaf -ieq 'mods') { return $dir }
+    $sub = Join-Path $dir 'mods'
+    if (Test-Path -LiteralPath $sub -PathType Container) { return $sub }
+    if (-not (Get-ChildItem -LiteralPath $dir -Filter *.exe -File -ErrorAction SilentlyContinue)) {
+        throw "$dir has no mods folder and no .exe: pick the runner's folder (where its .exe is) or its mods folder"
     }
-    return $null
-}
-
-function Find-Runners {
-    $skip = 'Windows', '$Recycle.Bin', 'System Volume Information', 'ProgramData', 'Recovery', 'PerfLogs'
-    $roots = @(Split-Path -Parent $PSScriptRoot)
-    $roots += Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -and (Test-Path $_.Root) } | ForEach-Object { $_.Root }
-    foreach ($f in 'Desktop', 'Downloads', 'Documents', 'Games') { $roots += Join-Path $env:USERPROFILE $f }
-    $roots += Join-Path $env:LOCALAPPDATA 'Programs'
-    $dirs = New-Object System.Collections.Generic.List[string]
-    $late = @(if (Test-Path -LiteralPath $appLarp) { $appLarp })   # after the drives, so a MiniXS folder names it first
-    foreach ($r in $roots | Select-Object -Unique) {
-        if (-not (Test-Path -LiteralPath $r)) { continue }
-        $dirs.Add($r)
-        foreach ($c in Get-ChildItem -LiteralPath $r -Directory -Force -ErrorAction SilentlyContinue) {
-            if ($skip -contains $c.Name) { continue }
-            $dirs.Add($c.FullName)
-            Get-ChildItem -LiteralPath $c.FullName -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $dirs.Add($_.FullName) }
-        }
+    if (-not $Yes) {
+        $a = Read-Host "No mods folder in $dir. Create $sub? [Y/n]"
+        if ($a -and $a -notmatch '^[yYoO]') { throw 'nothing done' }
     }
-    $seen = @{}
-    foreach ($d in @($dirs) + $late) {
-        $r = Get-Runner $d
-        if ($r -and -not $seen.ContainsKey($r.Mods.ToLower())) { $seen[$r.Mods.ToLower()] = 1; $r }
-    }
+    New-Item -ItemType Directory -Force $sub | Out-Null
+    return $sub
 }
 
 function Test-Payload {
@@ -72,10 +108,10 @@ function Test-Payload {
     }
 }
 
-function Remove-Mod($r) {
-    $sub = Join-Path $r.Mods $Name
+function Remove-Mod([string]$mods) {
+    $sub = Join-Path $mods $Name
     foreach ($f in "$Name.dll", "$Name.log") {
-        $p = Join-Path $r.Mods $f
+        $p = Join-Path $mods $f
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
     }
     if (Test-Path -LiteralPath $sub) {
@@ -85,61 +121,54 @@ function Remove-Mod($r) {
     }
 }
 
-function Install-Mod($r) {
-    $sub = Join-Path $r.Mods $Name
+function Install-Mod([string]$mods) {
+    $sub = Join-Path $mods $Name
+    try { Remove-Mod $mods } catch { throw "cannot replace the old files in ${mods}: close the game and try again" }
     New-Item -ItemType Directory -Force $sub | Out-Null
-    try { Remove-Mod $r } catch { throw "cannot replace the old files in $($r.Mods): close the game and try again" }
-    New-Item -ItemType Directory -Force $sub | Out-Null
-    Copy-Item $dll.FullName $r.Mods -Force
+    Copy-Item $dll.FullName $mods -Force
     Get-ChildItem -LiteralPath (Join-Path $payload $Name) -File | Where-Object { $_.Extension -in '.ftp', '.ftt' } |
         Copy-Item -Destination $sub -Force
-    $spy = Get-ChildItem -LiteralPath $r.Mods -Filter '*iospy*.dll' -File -ErrorAction SilentlyContinue
+    $spy = Get-ChildItem -LiteralPath $mods -Filter '*iospy*.dll' -File -ErrorAction SilentlyContinue
     if ($spy) { Write-Host "  warning: $($spy.Name -join ', ') hooks the same function; rename it to .off" -ForegroundColor Yellow }
 }
 
-function Read-Choice($found) {
-    if ($found.Count -eq 1 -and $Yes) { return , $found }
-    if ($found.Count -eq 0) {
-        Write-Host 'No runner found. Paste the folder of your runner (the one with vodka.exe, larp.exe or the MiniXS launcher),'
-        Write-Host 'or the mods folder of your runner if it is not one of these:'
-        $r = Get-Runner ((Read-Host '>').Trim('"', ' '))
-        if (-not $r) { throw 'no runner in that folder: paste the runner folder, or its mods folder' }
-        return , @($r)
+function Select-Targets {
+    if ($Path) { return , @(Resolve-Mods $Path.Trim('"', ' ')) }
+    $known = @(Get-Remembered | Where-Object { Test-Path -LiteralPath (Join-Path $_ "$Name.dll") })
+    if ($known -and -not $New) {
+        $what = if ($Uninstall) { 'remove it from' } else { 'update it in' }
+        Write-Host "$Name is installed in:"
+        $known | ForEach-Object { Write-Host "  $_" }
+        if ($Yes) { return , $known }
+        $a = Read-Host "Press Enter to $what these folders, or type N to choose another runner"
+        if ($a -notmatch '^[nN]') { return , $known }
     }
-    Write-Host 'Runners found:'
-    for ($i = 0; $i -lt $found.Count; $i++) { Write-Host ('  {0}. {1,-26} {2}' -f ($i + 1), $found[$i].Name, $found[$i].Root) }
-    Write-Host 'Runner not in the list? Paste its folder, or its mods folder.'
-    $prompt = if ($found.Count -eq 1) { 'Press Enter to use it, or paste another folder' } else { 'Number(s) separated by commas, A for all, or a folder path' }
-    $ans = (Read-Host $prompt).Trim('"', ' ')
-    if ($ans -ieq 'a' -or (-not $ans -and $found.Count -eq 1)) { return , $found }
-    if ($ans -match '^[\d,\s]+$') {
-        return , @($ans -split '[,\s]+' | Where-Object { $_ } | ForEach-Object {
-            $n = [int]$_; if ($n -lt 1 -or $n -gt $found.Count) { throw "no runner number $n" }; $found[$n - 1] })
-    }
-    $r = Get-Runner $ans
-    if (-not $r) { throw 'no runner in that folder: paste the runner folder, or its mods folder' }
-    return , @($r)
+    $title = if ($Uninstall) { "Choose the runner's mods folder to remove $Name from" } else { "Choose your runner's folder or its mods folder" }
+    Write-Host 'Choose the folder in the window that opens (it may be behind this one).'
+    $picked = Select-Folder $title
+    if (-not $picked) { throw 'no folder chosen' }
+    return , @(Resolve-Mods $picked)
 }
 
 try {
+    if (-not $Name) { throw "the 'mods' folder is missing next to install.ps1: extract the whole zip first" }
     Write-Host "$Name $(if ($Uninstall) { 'uninstaller' } else { 'installer' })`n"
-    if ($Path) {
-        $r = Get-Runner $Path
-        if (-not $r) { throw "no runner found in $Path (looked for vodka.exe, larp.exe, bin\larp.exe, the MiniXS launcher, or $appLarp; a mods folder is also accepted)" }
-        $targets = @($r)
-    } else {
-        Write-Host 'Looking for runners...'
-        $found = @(Find-Runners)
-        if ($List) { $found | ForEach-Object { '{0,-26} {1}' -f $_.Name, $_.Mods }; exit 0 }
-        if ($Uninstall) { $found = @($found | Where-Object { Test-Path -LiteralPath (Join-Path $_.Mods "$Name.dll") }) }
-        $targets = if ($All) { $found } else { Read-Choice $found }
-    }
-    if (-not $targets) { throw 'nothing to do' }
+    if ($List) { Get-Remembered; exit 0 }
     if (-not $Uninstall) { Test-Payload }
-    foreach ($r in $targets) {
-        if ($Uninstall) { Remove-Mod $r; Write-Host "removed from $($r.Name): $($r.Mods)" -ForegroundColor Green }
-        else { Install-Mod $r; Write-Host "installed for $($r.Name): $($r.Mods)" -ForegroundColor Green }
+    $targets = Select-Targets
+    $kept = @(Get-Remembered)
+    foreach ($m in $targets) {
+        if ($Uninstall) {
+            Remove-Mod $m
+            $kept = @($kept | Where-Object { $_ -ine $m })
+            Write-Host "removed from $m" -ForegroundColor Green
+        } else {
+            Install-Mod $m
+            $kept += $m
+            Write-Host "installed in $m" -ForegroundColor Green
+        }
     }
+    Save-Remembered $kept
     if (-not $Uninstall) {
         if ($env:LARP_NO_MODS -eq '1') { Write-Host 'warning: LARP_NO_MODS=1 is set, the runner will not load mods' -ForegroundColor Yellow }
         Write-Host "`nStart the game as usual. If your launcher has a Mods page, check that $Name is enabled."

@@ -5,7 +5,7 @@
 <h1 align="center">French Touch</h1>
 
 <p align="center">
-  <b>Le doublage français de GTA VI, fait par des fans, sur PC avec les runners.</b><br>
+  <b>Le doublage français de GTA VI, fait par des fans, sur PC.</b><br>
   Des comédiens enregistrent les scènes ; un petit mod fait entendre leurs voix pendant que vous jouez.
 </p>
 
@@ -28,10 +28,10 @@
 
 ## Installation
 
-Il vous faut GTA VI **version Xbox Series v1.0.2.1**, lancé sur PC avec [VODKA](https://github.com/skuza-oss/vodka), [LarpCity](https://git.larpcity.xyz/larpcity/larp) (et ses forks) ou [MiniXS](https://github.com/Androtim/MiniXS). Sur une autre version, le mod se désactive tout seul.
+Il vous faut GTA VI **version Xbox Series v1.0.2.1**, lancé sur PC avec un runner qui charge les mods d'un dossier `mods` : [VODKA](https://vodka.build), [LarpCity](https://larpcity.xyz), Tequila, Mandy, vodka-continued et la plupart des autres. La liste des runners vérifiés et leurs particularités : [docs/RUNNERS.md](docs/RUNNERS.md). Sur une autre version du jeu, le mod se désactive tout seul.
 
 1. Téléchargez `french-touch-<version>.zip` dans les [Releases](../../releases/latest) et extrayez tout le zip.
-2. Double-cliquez sur `install.cmd` et choisissez votre runner.
+2. Double-cliquez sur `install.cmd` et choisissez le dossier de votre runner (celui de son `.exe`) ou son dossier `mods` dans la fenêtre qui s'ouvre. L'installateur s'en souvient pour les mises à jour.
 3. Lancez le jeu comme d'habitude. Si votre launcher a une page Mods, vérifiez que `french-touch` est activé.
 
 > **Le doublage suit l'histoire depuis le début : commencez une nouvelle partie.** Déplacez le dossier `data\7952987A\saves` de votre runner dans un endroit sûr, lancez le jeu, puis remettez le dossier pour retrouver votre progression.
@@ -48,7 +48,7 @@ Ce qui est doublé dans chaque version : [docs/CONTENT.md](docs/CONTENT.md). Les
 
 **French Touch** is a fan-made French dub for GTA VI on PC runners. Voice actors record the scenes; a small native mod plays their voices, with matching subtitles, while the game runs. About 14 minutes of chapter 1 are dubbed so far; the rest of the game plays in English.
 
-**Install.** Needs the Xbox Series build v1.0.2.1 and a runner that loads native mods (VODKA, LarpCity and its forks, MiniXS; other runners may work: [tell us](../../issues/new)). Download the zip from [Releases](../../releases/latest), extract it, run `install.cmd`, and start a new game to hear the dub. On any other build the mod stays off.
+**Install.** Needs the Xbox Series build v1.0.2.1 and a runner that loads native mods from a `mods` folder (VODKA, LarpCity, Tequila, Mandy, vodka-continued and most others: see [docs/RUNNERS.md](docs/RUNNERS.md)). Download the zip from [Releases](../../releases/latest), extract it, run `install.cmd`, and start a new game to hear the dub. On any other build the mod stays off.
 
 **Problems.** The mod writes `mods\french-touch.log`: attach it to an [issue](../../issues), or ask on [Discord](https://discord.gg/5GrSkdyaMS).
 

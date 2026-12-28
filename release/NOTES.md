@@ -2,11 +2,11 @@
 
 ## Install
 
-Download **`{NAME}-{VERSION}.zip`**, extract it, double-click `install.cmd` and pick your runner. To update, run the new `install.cmd`.
+Download **`{NAME}-{VERSION}.zip`**, extract it, double-click `install.cmd` and choose your runner's folder (or its `mods` folder) in the window that opens. To update, run the new `install.cmd`: it remembers the folder.
 
-Requires GTA VI, Xbox Series build **v1.0.2.1**, on PC with VODKA, LarpCity (and its forks) or MiniXS. **The dub follows the story from the start:** start a new game to hear it (move your runner's `data\7952987A\saves` folder aside, and put it back afterwards).
+Requires GTA VI, Xbox Series build **v1.0.2.1**, on PC with a runner that loads mods from a `mods` folder (VODKA, LarpCity, Tequila, Mandy, vodka-continued and most others: see `docs/RUNNERS.md`). **The dub follows the story from the start:** start a new game to hear it (move your runner's `data\7952987A\saves` folder aside, and put it back afterwards).
 
-**Installation en français :** extrayez le zip, lancez `install.cmd` et choisissez votre runner. Commencez une nouvelle partie pour entendre le doublage.
+**Installation en français :** extrayez le zip, lancez `install.cmd` et choisissez le dossier de votre runner dans la fenêtre qui s'ouvre. Commencez une nouvelle partie pour entendre le doublage.
 
 ## Help
 

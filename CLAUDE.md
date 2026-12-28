@@ -47,6 +47,8 @@ Every step is in [docs/PIPELINE.md](docs/PIPELINE.md); formats in [docs/FORMATS.
 
 ## Releases
 
-`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release. The progress bar is typed by hand (`assets/progress.svg`, and the minutes in the README, in the French part and in the English section): an estimate of the dubbed share of the story's dialogue, to update when scenes are added.
+`release/CHANGELOG.md` has a section per version (What's new, Known issues, then "En bref" in French). Release notes list no cast (that is in `CREDITS.md`), give only the sums of the zip and of `SHA256SUMS.txt`, and do not name the game's publisher. `docs/CONTENT.md` gets a row per release.
+
+The installer (`installer/install.ps1`) knows no runner by name: the player picks the runner's folder or its mods folder in a Windows folder dialog, and the choice is remembered in `%LOCALAPPDATA%\<name>\installs.txt` for updates. Which runners load the mod is in `docs/RUNNERS.md`, from reading their source: update it when a runner is tested in game or changes how it loads mods. The progress bar is typed by hand (`assets/progress.svg`, and the minutes in the README, in the French part and in the English section): an estimate of the dubbed share of the story's dialogue, to update when scenes are added.
 
 Keep this file up to date when a rule, command or tool changes.
