@@ -37,6 +37,16 @@ if ($Test) {
     Remove-Item -Force (Join-Path $t 'story000.rpf')
     if ($code -ne 0) { throw 'test failed' }
 
+    # same reads, with NtClose and NtReadFile already hooked by another product (E9 jump)
+    & $gcc -O2 -Wall -o (Join-Path $t 'test_chain.exe') (Join-Path $PSScriptRoot 'tests\test_chain.c')
+    if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
+    Write-Host "`nwith another hook on NtClose and NtReadFile"
+    & (Join-Path $t 'test_chain.exe') (Join-Path $t "mods\$Name.dll") (Join-Path $t 'story000.rpf') `
+        (Join-Path $w 'bank_original.awc') (Join-Path $w 'bank_dub.awc') $off | Select-Object -Last 5
+    $code = $LASTEXITCODE
+    Remove-Item -Force (Join-Path $t 'story000.rpf')
+    if ($code -ne 0) { throw 'chain test failed' }
+
     # speech lines: one at a time, alone in the mods folder
     $lines = @(Get-ChildItem (Join-Path $dist 'patches') -Filter "$Scene-lines-*.ftp")
     if ($lines) {
