@@ -687,7 +687,10 @@ static NTSTATUS NTAPI hook_read(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO_S
         TlsSetValue(tls_guard, NULL);
         return orig_read(h, ev, apc, ctx, iosb, buffer, length, off, key);
     }
-    NTSTATUS st = orig_read(h, ev, apc, ctx, iosb, buffer, length, use, key);
+    /* without an event we wait on our own: a handle bound to a completion port is only signalled once
+       the app takes the packet, which it cannot do while we wait */
+    HANDLE own = (!ev && !apc) ? CreateEventW(NULL, TRUE, FALSE, NULL) : NULL;
+    NTSTATUS st = orig_read(h, own ? own : ev, apc, ctx, iosb, buffer, length, use, key);
     if (st == STATUS_PENDING) {
         if (apc) {
             if (InterlockedIncrement(&n_apc_skipped) <= 20) logf_("APC read not replaced (pos 0x%llx, %lu bytes)", pos, length);
@@ -695,12 +698,13 @@ static NTSTATUS NTAPI hook_read(HANDLE h, HANDLE ev, PVOID apc, PVOID ctx, PIO_S
             return st;
         }
         InterlockedIncrement(&n_pending);
-        WaitForSingleObject(ev ? ev : h, INFINITE);
+        WaitForSingleObject(own ? own : ev ? ev : h, INFINITE);
         if (iosb->Status >= 0) apply(g, pos, (BYTE *)buffer, iosb->Information, 1);
         if (ev) SetEvent(ev);              /* our wait may have consumed an auto-reset event */
     } else if (st >= 0) {
         apply(g, pos, (BYTE *)buffer, iosb->Information, 0);
     }
+    if (own) CloseHandle(own);
     TlsSetValue(tls_guard, NULL);
     return st;
 }

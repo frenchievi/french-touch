@@ -35,7 +35,7 @@ To install, run `install.cmd` and choose the runner's folder or its mods folder 
 
 ## Native modes: should work, not tested yet
 
-These run the game's own executable as a Windows program (Hustler/Darner native engine) instead of the larp engine. They load mods from the same folders and read the archives as ordinary files, so the mod should work, but nobody has heard it there yet.
+These run the game's own executable as a Windows program (Hustler/Darner native engine) instead of the larp engine. They load mods from the same folders and read the archives as ordinary files, so the mod should work, but nobody has heard it there yet. The ways they read (merged reads, sector-aligned reads on unbuffered handles, completion ports) are checked offline by `dll\build.ps1 -Test`.
 
 Darner (its default mode), victory-bogdy, Suspect (Native engine), Clancy, Tequila (native mode).
 
