@@ -814,7 +814,7 @@ static void *hook_syscall_stub(const char *name, void *hook) {
         static BYTE *page; static int used;
         if (!page) {
             page = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-            if (!page) { logf_("error: trampoline page: VirtualAlloc failed (error %lu), %s skipped", name, GetLastError()); return NULL; }
+            if (!page) { logf_("error: trampoline page: VirtualAlloc failed (error %lu), %s skipped", GetLastError(), name); return NULL; }
         }
         if (used + 16 > 4096) { logf_("error: %s: trampoline page full, hook skipped", name); return NULL; }
         tr = page + used; used += 16;          /* one page holds every syscall trampoline */
