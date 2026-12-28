@@ -28,7 +28,7 @@
 
 ## Installation
 
-Il vous faut GTA VI **version Xbox Series v1.0.2.1**, lancé sur PC avec un runner qui charge les mods d'un dossier `mods` : [VODKA](https://vodka.build), [LarpCity](https://larpcity.xyz), Tequila, Mandy, vodka-continued et la plupart des autres. La liste des runners vérifiés et leurs particularités : [docs/RUNNERS.md](docs/RUNNERS.md). Sur une autre version du jeu, le mod se désactive tout seul.
+Il vous faut GTA VI **version Xbox Series v1.0.2.1**, lancé sur PC avec un runner qui charge les mods d'un dossier `mods` : VODKA, LarpCity, Tequila, Mandy, vodka-continued et la plupart des autres. La liste des runners vérifiés et leurs particularités : [docs/RUNNERS.md](docs/RUNNERS.md). Sur une autre version du jeu, le mod se désactive tout seul.
 
 1. Téléchargez `french-touch-<version>.zip` dans les [Releases](../../releases/latest) et extrayez tout le zip.
 2. Double-cliquez sur `install.cmd` et choisissez le dossier de votre runner (celui de son `.exe`) ou son dossier `mods` dans la fenêtre qui s'ouvre. L'installateur s'en souvient pour les mises à jour.

@@ -2,7 +2,7 @@
 
 The mod needs a runner that loads native `.dll` mods from a `mods` folder into the game process, and that reads the game's archives as ordinary files (the DLL changes those reads on the fly). Runners from the larp/LarpCity and VODKA family all do it the same way, so a runner built on them is expected to work even if nobody tested it.
 
-The lists below come from reading each runner's source code (December 28, 2026), for the most tested runners on [PortWatch](https://portwatch-vi.xyz). Runners change every day: if yours is missing or behaves differently, tell us on Discord with `mods\french-touch.log`.
+The lists below come from reading each runner's source code (December 28, 2026), for the most tested runners on PortWatch. Runners change every day: if yours is missing or behaves differently, tell us on Discord with `mods\french-touch.log`.
 
 To install, run `install.cmd` and choose the runner's folder or its mods folder (column "Mods folder").
 
